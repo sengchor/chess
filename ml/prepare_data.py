@@ -1,9 +1,9 @@
 """Turn Lichess PGN dumps into training arrays.
 
 Download a monthly file from https://database.lichess.org (standard, rated),
-then from the project root:
+put it in data/raw/, then from the project root:
 
-  python -m ml.prepare_data lichess_db_standard_rated_2024-01.pgn.zst data/2024-01 \
+  python -m ml.prepare_data data/raw/lichess_db_standard_rated_2024-01.pgn.zst data/2024-01 \
     --min-elo 2000 --max-positions 5000000
 
 Writes data/2024-01/train and data/2024-01/val (every 50th accepted game goes

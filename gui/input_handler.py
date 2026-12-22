@@ -9,8 +9,9 @@ def same_color(a: str, b: str) -> bool:
   return a.isupper() == b.isupper()
 
 class InputHandler:
-  def __init__(self, board: Board) -> None:
+  def __init__(self, board: Board, human_colors: str = "wb") -> None:
     self.board = board
+    self.human_colors = human_colors  # sides the mouse may move: "wb", "w" or "b"
     self.flipped = False
     self.selected: int | None = None
     self.drag_square: int | None = None
@@ -23,6 +24,7 @@ class InputHandler:
 
   def handle(self, event: pygame.event.Event) -> None:
     if event.type == pygame.MOUSEBUTTONDOWN:
+
       if event.button == 1:
         self._on_press(event.pos)
       elif event.button == 3:
@@ -39,12 +41,21 @@ class InputHandler:
     elif event.type == pygame.WINDOWFOCUSLOST:
       self._cancel()
 
+  def reset(self, board: Board) -> None:
+    """Start over on a (possibly new) board: drop selection, drag and promotion state."""
+    self.board = board
+    self._cancel()
+    self.flash_square = None
+
+  def can_move(self) -> bool:
+    return self.board.turn in self.human_colors and not self.board.is_game_over()
+
   def _on_press(self, pos: tuple[int, int]) -> None:
-    if self.board.is_game_over():
+    if not self.can_move():
       self._cancel()
       return
 
-    sq = pixel_to_square(pos)
+    sq = pixel_to_square(pos, self.flipped)
 
     if self.promotion is not None:
       for choice_sq, piece in self.promotion_choices():
@@ -60,7 +71,7 @@ class InputHandler:
 
     target_piece = self.board.squares[sq]
 
-    # A piece is selected and this press is on a target square: click-to-move.
+    # click-to-move
     if self.selected is not None and sq != self.selected:
       selected_piece = self.board.squares[self.selected]
       if target_piece is None or not same_color(target_piece, selected_piece):
@@ -78,7 +89,7 @@ class InputHandler:
     self.selected = sq
     self.drag_square = sq
     self.drag_pos = pos
-    cx, cy = square_to_rect(sq).center
+    cx, cy = square_to_rect(sq, self.flipped).center
     self.drag_offset = (pos[0] - cx, pos[1] - cy)
 
   def _on_release(self, pos: tuple[int, int]) -> None:
@@ -87,7 +98,7 @@ class InputHandler:
 
     from_sq = self.drag_square
     self.drag_square = None
-    sq = pixel_to_square(pos)
+    sq = pixel_to_square(pos, self.flipped)
 
     # drop off the board: snap back
     if sq is None:
@@ -117,7 +128,6 @@ class InputHandler:
     return (self.drag_pos[0] - self.drag_offset[0], self.drag_pos[1] - self.drag_offset[1])
 
   def _try_move(self, from_sq: int, to_sq: int) -> bool:
-    """Ask the board to make a move. If it's illegal while in check, flash the king."""
     if self.board.is_promotion(from_sq, to_sq):
       self.promotion = (from_sq, to_sq)
       self.flash_square = None
@@ -144,6 +154,7 @@ class InputHandler:
   def promotion_choices(self) -> list[tuple[int, str]]:
     if self.promotion is None:
       return []
+    
     to_sq = self.promotion[1]
     white = self.board.turn == "w"
     step = -8 if white else 8

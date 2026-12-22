@@ -21,18 +21,20 @@ PANEL_BG = (45, 45, 48)
 PANEL_TEXT = (220, 220, 220)
 
 # Highlights
-HIGHLIGHT_LIGHT = (245, 245, 150, 255)
+HIGHLIGHT_LIGHT = (245, 245, 150, 155)
 HIGHLIGHT_DARK = (185, 202, 90, 255)
-HIGHLIGHT_DROP_TARGET = (255, 255, 255, 160)
+HIGHTLIGHT_DROP_TARGET = (255, 255, 255, 160)
 DROP_TARGET_WIDTH = 4
 
 # Fonts
 LABEL_FONT_SIZE = 16
 PANEL_FONT_SIZE = 22
+PANEL_HELP_FONT_SIZE = 18
+PANEL_HELP_TEXT = (140, 140, 140)
 
 # Paths
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-PIECES_DIR  = PROJECT_ROOT / "assets" / "pieces"
+PIECES_DIR = PROJECT_ROOT / "assets" /"pieces"
 
 # Pieces
 PIECE_PADDING = 2
@@ -60,3 +62,6 @@ DRAW_BADGE_COLOR = (255, 215, 0)
 BADGE_BORDER_COLOR = (255, 255, 255)
 BADGE_RADIUS = SQUARE_SIZE // 6.5
 BADGE_BORDER = 1
+
+# Model opponent
+ENGINE_MIN_THINK_MS = 300  # the model answers in milliseconds; wait a moment so its move is visible

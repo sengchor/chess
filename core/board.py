@@ -7,7 +7,6 @@ START_PLACEMENT = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
 PIECE_LETTERS = set("PNBRQKpnbrqk")
 FILES = "abcdefgh"
 
-# Moving from or capturing on these squares removes these castling rights.
 CASTLING_SQUARES = {4: "KQ", 60: "kq", 0: "Q", 7: "K", 56: "q", 63: "k"}
 
 OUTCOME_TEXT = {
@@ -19,7 +18,7 @@ OUTCOME_TEXT = {
 }
 
 class Outcome(NamedTuple):
-  result: str # "1-0" (White wins), "0-1" (Black wins) or "1/2-1/2" (draw)
+  result: str
   reason: str
 
 class Board:
@@ -100,7 +99,6 @@ class Board:
   def king_square(self) -> int | None:
     return movegen.king_square(self.squares, self.turn == "w")
 
-  # Game over
   def outcome(self) -> Outcome | None:
     if not movegen.legal_moves(self):
       if self.in_check():
@@ -114,9 +112,6 @@ class Board:
       return Outcome("1/2-1/2", "threefold")
     return None
 
-  def is_game_over(self) -> bool:
-    return self.outcome() is not None
-
   def is_checkmate(self) -> bool:
     return self.in_check() and not movegen.legal_moves(self)
 
@@ -127,6 +122,9 @@ class Board:
     if self.is_checkmate():
       return "b" if self.turn == "w" else "w"
     return None
+
+  def is_game_over(self) -> bool:
+    return self.outcome() is not None
 
   def is_insufficient_material(self) -> bool:
     minors = []
@@ -144,7 +142,7 @@ class Board:
     return False
 
   def apply_move(self, from_sq: int, to_sq: int, promotion: str | None = None) -> bool:
-    """The single entry point for moves."""
+    """The single entry point for moves"""
     promotion = (promotion or "q").lower()
     for move in movegen.legal_moves(self):
       if move.from_sq == from_sq and move.to_sq == to_sq and move.promotion in (None, promotion):
@@ -157,23 +155,32 @@ class Board:
     self.history.append((self.squares.copy(), self.turn, self.castling, self.ep_square, self.halfmove, self.last_move))
     self.squares = movegen.squares_after(self.squares, move, self.ep_square)
 
-    # A pawn that just moved two squares can be captured en passant on the square
+    # En passant
     if piece in ("P", "p") and abs(to_sq - from_sq) == 16:
       self.ep_square = (from_sq + to_sq) // 2
     else:
       self.ep_square = None
 
-    # Update castling rights when the King or a Rook moves, or when a Rook is captured
+    # Castling
     for sq in (from_sq, to_sq):
       for right in CASTLING_SQUARES.get(sq, ""):
         self.castling = self.castling.replace(right, "")
 
-    # 50-move rule clock: 50-move rule clock: reset by any pawn move or capture
+    # 50-move rule
     self.halfmove = 0 if piece in ("P", "p") or captured is not None else self.halfmove + 1
 
     self.last_move = move
     self.turn = "b" if self.turn == "w" else "w"
     self.position_keys.append(self._position_key())
+
+    return True
+
+  def undo(self) -> bool:
+    """Take back the last move. Returns False if there is nothing to undo."""
+    if not self.history:
+      return False
+    self.squares, self.turn, self.castling, self.ep_square, self.halfmove, self.last_move = self.history.pop()
+    self.position_keys.pop()
     return True
 
   def _position_key(self) -> str:
