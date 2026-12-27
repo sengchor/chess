@@ -4,7 +4,8 @@
 // At the end all 4096 pairs run through: one from_sq reaches 64 squares and fills one row of the
 // grid, and then the other 63 follow faster and faster.
 //
-// Only normal moves and queen promotions, with White to move. Both give 0 to 4095.
+// First it shows that there are two kinds of moves for the index. This scene is about normal moves and
+// queen promotions, with White to move: both give 0 to 4095. Underpromotions come in scene 11 and 12.
 // The values are checked with move_to_index().
 //
 // Uses:  board, meta, ep.indices, repetition
@@ -24,7 +25,15 @@ const EXAMPLES = [
   { name: "g1 → f3", piece: 6, from: 6, to: 21 },
   { name: "a7 → a8 = Q", piece: 8, from: 48, to: 56, promotes: true },
 ];
-const FIRST_START = 1.6;
+/** The two kinds of moves, shown first. Their names are the titles of this scene and of scene 12. */
+const KINDS = [
+  { name: "move (normal + q promotion)", y: 2.35, at: 1.1, tiles: [["P", "normal"], ["Q", "queen"]] },
+  { name: "move (underpromotions)", y: -0.85, at: 2.3, tiles: [["N", "knight"], ["B", "bishop"], ["R", "rook"]] },
+];
+const KIND = { size: 1.1, step: 1.45, tileY: -1.05, labelY: -1.85 };  // y from the name
+const TITLE_Y = 3.6;
+const INTRO_END = 5.6;  // the first kind becomes the title
+const FIRST_START = INTRO_END + 1.6;
 const RESULT_HOLD = 3;  // how long an index stays before the next example
 /** The run through all moves: until which from_sq, and in how many seconds. */
 const SWEEP = [
@@ -65,8 +74,23 @@ export function moveIndexScene(world) {
   const text = (value, size, x, y, { color = COLORS.text, weight = 400, z = 0 } = {}) =>
     add(createText(value, { size, color, weight }), x, y, z);
 
-  const title = text("move (normal + q promotion)", 0.6, 0, 0, { weight: 600 });
-  placeText(title, PANEL.left, 3.6);
+  const kindsTitle = text("2 kinds of moves", 0.6, 0, 0, { weight: 600 });
+  placeText(kindsTitle, PANEL.left, TITLE_Y);
+  const kinds = KINDS.map(({ name, y, at, tiles }) => {
+    const heading = text(name, 0.6, 0, 0, { weight: 600 });
+    placeText(heading, PANEL.left, y);
+    const others = tiles.flatMap(([letter, label], i) => {
+      const x = PANEL.left + KIND.size / 2 + i * KIND.step;
+      const tile = add(createFlat(unitPlane, COLORS.darkSquare), x, y + KIND.tileY);
+      tile.scale.setScalar(KIND.size);
+      const icon = add(createPiece(letter), x, y + KIND.tileY, LAYER.pieces);
+      icon.scale.multiplyScalar(KIND.size);
+      icon.material.opacity = 0;
+      return [tile, icon, text(label, 0.36, x, y + KIND.labelY)];
+    });
+    return { heading, others, at };
+  });
+  const title = kinds[0].heading;
   const slots = Object.entries(SLOTS).map(([name, { x, width }]) => {
     const tile = add(createFlat(unitPlane, COLORS.emptySlot), x, SLOT_Y);
     tile.scale.set(width, 0.8, 1);
@@ -99,11 +123,20 @@ export function moveIndexScene(world) {
   // The meta array and the repetition panel leave. The board already shows the start position
   for (const mesh of [...meta.group.children, ...repetition.group.children]) fade(tl, mesh, 0, 0.4, 0);
   for (const mesh of ep.indices) fade(tl, mesh, INDEX_OPACITY, 0.4, 0.5);
-  fade(tl, title, 1, 0.4, 0.5);
+
+  // Two kinds of moves. The first one is explained now
+  fade(tl, kindsTitle, 1, 0.4, 0.5);
+  for (const { heading, others, at } of kinds) {
+    fade(tl, heading, 1, 0.3, at);
+    others.forEach((mesh, i) => fade(tl, mesh, 1, 0.3, at + 0.3 + Math.floor(i / 3) * 0.15));  // tile by tile
+  }
+  for (const mesh of [kindsTitle, ...kinds[0].others, kinds[1].heading, ...kinds[1].others]) fade(tl, mesh, 0, 0.3, INTRO_END);
+  tl.to(title.position, { y: TITLE_Y, duration: 0.6 }, INTRO_END + 0.1);
+
   slots.forEach(({ tile, label }, i) => {
     if (i === 2) return;  // the index comes with the first result
-    fade(tl, tile, 1, 0.4, 0.7);
-    fade(tl, label, 1, 0.4, 0.7);
+    fade(tl, tile, 1, 0.4, INTRO_END + 0.7);
+    fade(tl, label, 1, 0.4, INTRO_END + 0.7);
   });
 
   /** A square's number appears on the board on a dark tile, and flies to its slot. */

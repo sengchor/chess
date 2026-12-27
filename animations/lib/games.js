@@ -30,6 +30,9 @@ export const LICHESS_GAME =
   "f3e5 e7e5 b1c3 e8c8 d1b3 f6e4 f1e1 f7f5 f2f3 e5g3 " +
   "c1e3 e4c3 b2c3 f5f4 e3c5 d7h3 e1e2 h8e8 c5f2 g3g2";
 
+/** The number of games in the Lichess file of 2016-02, counted. */
+export const FILE_GAMES = 5015361;
+
 /** The position before each move, as encode_games() stores them: [{ letters, marks }]. */
 export function positionsBeforeMoves(moves) {
   const letters = parsePlacement(START_PLACEMENT);
@@ -54,7 +57,7 @@ export function positionsBeforeMoves(moves) {
   });
 }
 
-const BADGE_COLORS = { win: 0x85b75b, lose: 0xd73232, draw: 0xffd700 };  // gui/constants.py
+export const BADGE_COLORS = { win: 0x85b75b, lose: 0xd73232, draw: 0xffd700 };  // gui/constants.py
 
 /** Plays moves and shows results. It remembers the marks and badges on the board, to remove them later. */
 export function createGame(board) {
@@ -83,7 +86,7 @@ export function createGame(board) {
 }
 
 /** A badge as in _draw_result_badges() of gui/renderer.py. Returns its two meshes. */
-function createBadge(board, sq, color) {
+export function createBadge(board, sq, color) {
   const radius = 1 / 6.5, border = 1 / 80;
   const { x, y } = squareToWorld(sq);
   const offset = 0.5 - radius - border;

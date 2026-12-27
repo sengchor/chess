@@ -32,6 +32,16 @@ import { promotionIndexScene } from "./scenes/12-promotion-index.js";
 import { valuesScene } from "./scenes/13-values.js";
 import { scoresScene } from "./scenes/14-scores.js";
 import { pgnGamesScene } from "./scenes/15-pgn-games.js";
+import { encodePositionScene } from "./scenes/16-encode-position.js";
+import { encodeAllScene } from "./scenes/17-encode-all.js";
+import { trainValScene } from "./scenes/18-train-val.js";
+import { piecePlanesScene } from "./scenes/19-piece-planes.js";
+import { castlingPlanesScene } from "./scenes/20-castling-planes.js";
+import { lastPlanesScene } from "./scenes/21-last-planes.js";
+import { networkInputScene } from "./scenes/22-network-input.js";
+import { positionDataScene } from "./scenes/23-position-data.js";
+import { batchesScene } from "./scenes/24-batches.js";
+import { trainingScene } from "./scenes/25-training.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -49,6 +59,16 @@ const SCENES = [
   { name: "Values", build: valuesScene },
   { name: "Scores", build: scoresScene },
   { name: "PGN games", build: pgnGamesScene },
+  { name: "Encode position", build: encodePositionScene },
+  { name: "Encode all", build: encodeAllScene },
+  { name: "Train and val", build: trainValScene },
+  { name: "Piece planes", build: piecePlanesScene },
+  { name: "Castling planes", build: castlingPlanesScene },
+  { name: "Last planes", build: lastPlanesScene },
+  { name: "Network input", build: networkInputScene },
+  { name: "Position data", build: positionDataScene },
+  { name: "Batches", build: batchesScene },
+  { name: "Training", build: trainingScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };

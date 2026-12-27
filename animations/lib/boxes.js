@@ -7,11 +7,14 @@ import { canvasTexture } from "./shapes.js";
 export const BOX = { width: 3.2, height: 1.7, depth: 2.3 };
 const THICKNESS = 0.05;
 const CARDBOARD = "#c89b69", INSIDE = 0xb08555, EDGE = 0xdcb88a, TAPE = "#26313f";
+/** The colour of a box is multiplied by this when its game is encoded. */
+const ENCODED = new THREE.Color(0.42, 1, 0.36);
+const VAL = new THREE.Color(1.5, 1.05, 0.3);  // the same for the games of val
 const TAPE_WIDTH = 0.44;
 export const LABEL = { x: -0.62, y: 0.9, width: 1.72 };  // the shipping label, on the front side
 
 /** Random numbers that are the same in every run. */
-function createRandom(seed) {
+export function createRandom(seed) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -227,4 +230,114 @@ export function createBoxField(radius, labelImage) {
   };
   field.reveal = 0;
   return field;
+}
+
+/**
+ * Green boxes in one tidy stack that stands on the origin. Returns { mesh, size, grid, step, place(i), end, progress }.
+ * progress: from 0 to end the boxes land one after another, row by row and then layer by layer.
+ * At 1 only the first box is there. It counts boxes because GSAP rounds very small numbers.
+ * field: from createBoxField(), its box is used here too. columns, rows, layers: number of boxes.
+ */
+export function createBoxStack(field, { columns, rows, layers }) {
+  const GAP = 0.06, DROP = 3;
+  const step = { x: BOX.width + GAP, y: BOX.height, z: BOX.depth + GAP };
+  const total = columns * rows * layers;
+  /** Where box i stands. The first one is at the back on the left. */
+  const place = (i) => {
+    const inLayer = i % (columns * rows);
+    return {
+      x: (inLayer % columns - (columns - 1) / 2) * step.x,
+      y: Math.floor(i / (columns * rows)) * step.y,
+      z: (Math.floor(inLayer / columns) - (rows - 1) / 2) * step.z,
+    };
+  };
+
+  const material = field.mesh.material.clone();
+  material.color.copy(ENCODED);
+  material.transparent = false;
+  const mesh = new THREE.InstancedMesh(field.mesh.geometry, material, total);
+  mesh.frustumCulled = false;
+  const random = createRandom(11), color = new THREE.Color();
+  for (let i = 0; i < total; i++) mesh.setColorAt(i, color.setScalar(0.84 + random() * 0.2));
+
+  // The boxes land faster and faster, so more and more of them are in the air at the same time
+  const airborne = (i) => 1 + i * 0.05;
+  const end = total + airborne(total);
+  const matrix = new THREE.Matrix4();
+  let progress;
+  const stack = {
+    mesh, step, place, end,
+    grid: { columns, rows, layers },
+    size: { x: columns * step.x, y: layers * step.y, z: rows * step.z },
+    get progress() { return progress; },
+    set progress(value) {
+      if (value === progress) return;
+      progress = value;
+      let landing = 0;  // boxes that are on the stage, the others are not drawn
+      for (; landing < total; landing++) {
+        const t = Math.min(1, (value - landing) / airborne(landing));
+        if (t <= 0) break;
+        const { x, y, z } = place(landing);
+        const size = Math.min(1, t * 4);
+        mesh.setMatrixAt(landing, matrix.makeScale(size, size, size).setPosition(x, y + (1 - t) ** 2 * DROP, z));
+      }
+      mesh.count = landing;
+      mesh.visible = landing > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
+  stack.progress = 0;
+  return stack;
+}
+
+/**
+ * Takes a block of boxes off a full stack, from createBoxStack(): its top corner at the front on the
+ * right. They build a stack of the same shape at x. Returns { marked, moved }.
+ * marked: from 0 to 1 the boxes change their colour. moved: from 0 to 1 they go there one after another.
+ */
+export function createSplit(stack, { columns, rows, layers, x }) {
+  const FLIGHT = 0.25;  // part of the whole time that one box needs
+  const LIFT = 1.5;
+  const { mesh, grid, step } = stack;
+  // The top layer goes first and becomes the lowest one. In a layer the right side goes first
+  const boxes = [];
+  for (let layer = grid.layers - 1; layer >= grid.layers - layers; layer--) {
+    for (let column = grid.columns - 1; column >= grid.columns - columns; column--) {
+      for (let row = grid.rows - 1; row >= grid.rows - rows; row--) {
+        const i = (layer * grid.rows + row) * grid.columns + column;
+        const shade = new THREE.Color();
+        mesh.getColorAt(i, shade);
+        boxes.push({ i, from: stack.place(i), toY: (grid.layers - 1 - layer) * step.y, shade });
+      }
+    }
+  }
+  const right = x - (grid.columns - columns) / 2 * step.x;
+
+  const { smoothstep } = THREE.MathUtils;
+  const valColor = new THREE.Color(VAL.r / ENCODED.r, VAL.g / ENCODED.g, VAL.b / ENCODED.b);  // the material is green
+  const color = new THREE.Color(), matrix = new THREE.Matrix4();
+  let marked = 0, moved = 0;
+  return {
+    get marked() { return marked; },
+    set marked(value) {
+      if (value === marked) return;
+      marked = value;
+      for (const { i, shade } of boxes) mesh.setColorAt(i, color.copy(shade).lerp(valColor, value));
+      mesh.instanceColor.needsUpdate = true;
+    },
+    get moved() { return moved; },
+    set moved(value) {
+      if (value === moved) return;
+      moved = value;
+      boxes.forEach(({ i, from, toY }, k) => {
+        const start = k / (boxes.length - 1) * (1 - FLIGHT);
+        const t = THREE.MathUtils.clamp((value - start) / FLIGHT, 0, 1);
+        // Up a little and to the right, and down only when it is clear of the stack
+        const lift = LIFT * Math.sin(Math.PI * Math.min(1, t / 0.65));
+        const y = THREE.MathUtils.lerp(from.y, toY, smoothstep(t, 0.4, 1));
+        mesh.setMatrixAt(i, matrix.makeTranslation(from.x + right * smoothstep(t, 0, 0.65), y + lift, from.z));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+  };
 }

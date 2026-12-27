@@ -115,8 +115,11 @@ export function squaresWith(pieces, letter) {
   return pieces.flatMap((piece, sq) => (piece?.userData.letter === letter ? [sq] : []));
 }
 
-/** A whole position as one picture. letters: 64 piece letters or null; marks: squares in yellow. */
-export function positionTexture(letters, marks, size) {
+/**
+ * A whole position as one picture. letters: 64 piece letters or null; marks: squares in yellow.
+ * squares: the two colours of the squares.
+ */
+export function positionTexture(letters, marks, size, squares = { light: COLORS.lightSquare, dark: COLORS.darkSquare }) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
@@ -124,7 +127,7 @@ export function positionTexture(letters, marks, size) {
   const css = (color) => `#${new THREE.Color(color).getHexString()}`;
   letters.forEach((letter, sq) => {
     const x = (sq % 8) * cell, y = (7 - Math.floor(sq / 8)) * cell;
-    ctx.fillStyle = css((sq % 8 + Math.floor(sq / 8)) % 2 === 1 ? COLORS.lightSquare : COLORS.darkSquare);
+    ctx.fillStyle = css((sq % 8 + Math.floor(sq / 8)) % 2 === 1 ? squares.light : squares.dark);
     ctx.fillRect(x, y, cell, cell);
     if (marks.includes(sq)) {
       ctx.globalAlpha = 0.6;  // as in playMove()

@@ -23,6 +23,29 @@ export function createFlat(geometry, color) {
   }));
 }
 
+/**
+ * A rectangle in the colour of the background, to let things behind it fade out to the right.
+ * It is clear at the left end (x = 0) and hides everything from x = fadeWidth to x = width.
+ */
+export function createFadeOut(fadeWidth, width, height) {
+  const steps = 24, points = [], colors = [], faces = [];
+  const column = (x, alpha) => {
+    for (const y of [height / 2, -height / 2]) {
+      points.push(x, y, 0);
+      colors.push(1, 1, 1, alpha);
+    }
+  };
+  for (let i = 0; i <= steps; i++) column(i / steps * fadeWidth, THREE.MathUtils.smoothstep(i / steps, 0, 1));
+  column(width, 1);
+  for (let i = 0; i <= steps; i++) faces.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3);
+  const geometry = new THREE.BufferGeometry().setIndex(faces);
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(points, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  const mesh = createFlat(geometry, COLORS.background);
+  mesh.material.vertexColors = true;
+  return mesh;
+}
+
 export function canvasTexture(canvas) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -145,6 +168,22 @@ export function createCounter({ size, color, digits, weight = 400 }) {
     mesh.material.map.needsUpdate = true;
   };
   return { mesh, set };
+}
+
+/** A text with a number that a timeline can run up: tween its `value`. format: whole number -> text. */
+export function createRunningText({ start, format, ...options }) {
+  const { mesh, set } = createCounter(options);
+  let current;
+  const running = {
+    mesh,
+    get value() { return current; },
+    set value(value) {
+      current = value;
+      set(format(Math.round(value)));
+    },
+  };
+  running.value = start;
+  return running;
 }
 
 /** Width of a text without the empty space at its ends. */

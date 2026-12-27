@@ -25,6 +25,11 @@ export const COLORS = {
   whiteLetter: { fill: "#ffffff", outline: "#454545" },
   blackLetter: { fill: "#262626", outline: null },
 };
+/** To highlight groups that belong together: the planes of the network input, the positions of a game. */
+export const GROUP_COLORS = {
+  blue: 0x5aa2f0, green: 0x7ccf6a, red: 0xf2785c, yellow: 0xf2d04e, purple: 0xa97cf0, teal: 0x45cdc6, pink: 0xf075b6,
+  orange: 0xf2a044,
+};
 export const ZERO_OPACITY = 0.4;  // the 0 of an empty square
 
 export const STAGE = { width: 16.4, height: 9.2 };  // world units that always fit in the window

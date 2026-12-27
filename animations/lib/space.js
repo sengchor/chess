@@ -66,6 +66,14 @@ export function screenPlane(cameraValues, depth) {
   };
 }
 
+/** Where a point { x, y, z } is on the flat stage, seen with these camera values. */
+export function toStage(cameraValues, { x, y, z }) {
+  const { position, right, up, forward } = cameraPose(toView(cameraValues));
+  const offset = new THREE.Vector3(x, y, z).sub(position);
+  const scale = STAGE_DISTANCE / offset.dot(forward);
+  return { x: offset.dot(right) * scale, y: offset.dot(up) * scale };
+}
+
 export function resizeSpace(aspect, halfHeight) {
   camera.aspect = aspect;
   camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(halfHeight / STAGE_DISTANCE));

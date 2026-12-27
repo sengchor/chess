@@ -4,18 +4,17 @@
 // The number of games is counted in the file of 2016-02. The three games on the page are in it too.
 //
 // Uses:  board, scores
-// Adds:  pgn  { group, box, label, field, boards, view }
+// Adds:  pgn  { group, box, label, field, boards, fieldView, positions, gridPlace, closeUp }
 // The flat board is off the screen after this scene, and the 3D stage is on.
 import * as THREE from "three";
 import { COLORS } from "../lib/config.js";
 import { positionTexture } from "../lib/board.js";
 import { BOX, createBoxField, createOpenableBox, LABEL } from "../lib/boxes.js";
-import { LICHESS_GAME, positionsBeforeMoves } from "../lib/games.js";
-import { canvasTexture, createCounter, createGlyph, createText, FONT } from "../lib/shapes.js";
+import { FILE_GAMES, LICHESS_GAME, positionsBeforeMoves } from "../lib/games.js";
+import { canvasTexture, createRunningText, createGlyph, createText, FONT } from "../lib/shapes.js";
 import { aim, screenPlane, shadows, space, STAGE_DISTANCE } from "../lib/space.js";
 import { createTimeline, fade, hold, popIn } from "../lib/timeline.js";
 
-const GAME_COUNT = 5015361;
 const PAGE_GAMES = [
   { event: "Rated Blitz game", result: "0-1", white: 2010, black: 2058,
     moves: ["1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6", "5. Bxc6 dxc6 6. O-O Bd6 7. d4 Qe7 …"] },
@@ -31,7 +30,7 @@ const FIELD_RADIUS = 95;
 
 // Camera positions, see lib/space.js
 const VIEWS = {
-  page: { azimuth: 0, elevation: 0, distance: STAGE_DISTANCE, x: PAGE.x, y: PAGE.y + 0.55, z: PAGE.z },
+  page: { azimuth: 0, elevation: 0, distance: STAGE_DISTANCE, x: PAGE.x, y: PAGE.y + 0.4, z: PAGE.z },
   firstBox: { azimuth: 16, elevation: 17, distance: 17, x: -2.7, y: 3.3, z: 0 },
   field: { azimuth: 32, elevation: 21, distance: 56, x: 0, y: 2, z: 0 },
   box: { azimuth: 30, elevation: 38, distance: 9.5, x: 0, y: 1.3, z: 0 },
@@ -39,7 +38,7 @@ const VIEWS = {
 };
 
 const BOARD = { size: 2, thickness: 0.034 };  // they lie in the box as a stack
-const GRID = { columns: 10, step: 1.53, tile: 1.43, top: 2.25 };  // on the flat stage
+const GRID = { columns: 10, step: 1.53, tile: 1.43, top: 2.25, depth: 11 };  // on the flat stage
 const LARGE = { y: -0.1, tile: 6 };
 const LARGE_TIMES = [2.6, 1.7, 1.5];  // the first boards are shown large, for this long
 
@@ -104,23 +103,14 @@ export function pgnGamesScene(world) {
     return mesh;
   };
   const TITLE_Y = 3.85;
-  const fileTitle = title("Lichess PGN file", 0.6, TITLE_Y);
+  const pageTop = PAGE.y + PAGE.height / 2 - VIEWS.page.y;  // on the flat stage
+  const fileTitle = title("Lichess PGN file", 0.6, pageTop + 0.5);
   const boxTitle = title("1 box = 1 game", 0.6, TITLE_Y);
   /** A title with a number that changes. format: number -> text. */
   const countingTitle = (size, digits, start, format) => {
-    const { mesh, set } = createCounter({ size, color: COLORS.text, digits, weight: 600 });
-    mesh.position.set(0, TITLE_Y, 0);
-    group.add(mesh);
-    let current;
-    const counter = {
-      mesh,
-      get value() { return current; },
-      set value(value) {
-        current = value;
-        set(format(Math.round(value)));
-      },
-    };
-    counter.value = start;
+    const counter = createRunningText({ start, format, size, color: COLORS.text, digits, weight: 600 });
+    counter.mesh.position.set(0, TITLE_Y, 0);
+    group.add(counter.mesh);
     return counter;
   };
   const gameCounter = countingTitle(0.7, 16, 1, (count) => `${count.toLocaleString("en-US")} games`);
@@ -200,7 +190,7 @@ export function pgnGamesScene(world) {
   tl.to(shadows, { intensity: 0, duration: 0.8 }, at + 0.3);
   tl.to(field, { reveal: 1, duration: 4, ease: "power1.in" }, at + 0.9);
   fade(tl, gameCounter.mesh, 1, 0.3, at + 0.8);
-  tl.fromTo(gameCounter, { value: 1 }, { value: GAME_COUNT, duration: 4.1, ease: "power2.in", immediateRender: false }, at + 0.8);
+  tl.fromTo(gameCounter, { value: 1 }, { value: FILE_GAMES, duration: 4.1, ease: "power2.in", immediateRender: false }, at + 0.8);
 
   // 4. Back to one box, which opens
   at += 8;
@@ -217,7 +207,7 @@ export function pgnGamesScene(world) {
   fade(tl, field.mesh, 0, 1.2, at + 0.2);  // only this game matters now
   tl.set(field.mesh, { castShadow: false }, at + 0.8);
   tl.set(field, { reveal: 0 }, at + 1.5);
-  const large = screenPlane(VIEWS.boards, 10.5), grid = screenPlane(VIEWS.boards, 11);
+  const large = screenPlane(VIEWS.boards, 10.5), grid = screenPlane(VIEWS.boards, GRID.depth);
   const upright = { x: THREE.MathUtils.degToRad(90 - VIEWS.boards.elevation) };
   const move = (mesh, plane, x, y, tile, start, duration) => {
     const { x: px, y: py, z: pz } = plane.at(x, y);
@@ -226,8 +216,21 @@ export function pgnGamesScene(world) {
     tl.to(mesh.scale, { x: scale, y: scale, z: scale, duration }, start);
     tl.to(mesh.rotation, { ...upright, duration }, start);
   };
-  const toGrid = (i, start, duration) => move(boards[i], grid,
-    (i % GRID.columns - (GRID.columns - 1) / 2) * GRID.step, GRID.top - Math.floor(i / GRID.columns) * GRID.step, GRID.tile, start, duration);
+  /** Where board i ends, on the flat stage. */
+  const gridPlace = (i) => ({
+    x: (i % GRID.columns - (GRID.columns - 1) / 2) * GRID.step, y: GRID.top - Math.floor(i / GRID.columns) * GRID.step, tile: GRID.tile,
+  });
+  const toGrid = (i, start, duration) => {
+    const { x, y, tile } = gridPlace(i);
+    move(boards[i], grid, x, y, tile, start, duration);
+  };
+  /** Camera values that show board i of the grid in the centre, `size` stage units large. */
+  const closeUp = (i, size) => {
+    const { x, y, tile } = gridPlace(i);
+    const front = BOARD.thickness / 2 * tile * grid.scale / BOARD.size;  // its face is in front of its centre
+    const { x: px, y: py, z: pz } = grid.at(x, y);
+    return { x: px, y: py, z: pz, distance: GRID.depth * tile / size + front };
+  };
   const leaveBox = (i, start, duration) => {  // straight up first, not through the sides
     tl.to(boards[i].position, { y: BOX.height + 1.2, duration, ease: "power1.in" }, start);
     tl.to(boards[i].material[2].color, { r: 1, g: 1, b: 1, duration }, start);
@@ -252,7 +255,7 @@ export function pgnGamesScene(world) {
   fade(tl, positionCounter.mesh, 0, 0.15, at);
   popIn(tl, total, at + 0.1);
 
-  world.pgn = { group, box, label, field, boards, view: VIEWS.boards, positions };
+  world.pgn = { group, box, label, field, boards, fieldView: VIEWS.field, positions, gridPlace, closeUp };
   hold(tl, 4);
   return tl;
 }
