@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess neural network</title>
+<link rel="icon" href="../assets/pieces/KnightB.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.js",
+    "gsap": "https://cdn.jsdelivr.net/npm/gsap@3.15.1/index.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="view"></div>
+<div id="player"></div>
+<script>
+  // Browsers do not load modules from disk, so say what to do instead of showing an empty page
+  if (location.protocol === "file:") {
+    document.body.innerHTML = "<p class='message'>This page needs a local server. In the project folder, run<br><code>python animations/serve.py</code></p>";
+  }
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
