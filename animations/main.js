@@ -42,6 +42,14 @@ import { networkInputScene } from "./scenes/22-network-input.js";
 import { positionDataScene } from "./scenes/23-position-data.js";
 import { batchesScene } from "./scenes/24-batches.js";
 import { trainingScene } from "./scenes/25-training.js";
+import { networkStructureScene } from "./scenes/26-network-structure.js";
+import { convolutionScene } from "./scenes/27-convolution.js";
+import { convolution19Scene } from "./scenes/28-convolution-19-planes.js";
+import { convolution3dScene } from "./scenes/29-convolution-3d.js";
+import { featureMapsScene } from "./scenes/30-feature-maps.js";
+import { batchNormScene } from "./scenes/31-batch-norm.js";
+import { reluScene } from "./scenes/32-relu.js";
+import { stem3dScene } from "./scenes/33-stem-3d.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -69,6 +77,14 @@ const SCENES = [
   { name: "Position data", build: positionDataScene },
   { name: "Batches", build: batchesScene },
   { name: "Training", build: trainingScene },
+  { name: "Network structure", build: networkStructureScene },
+  { name: "Convolution", build: convolutionScene },
+  { name: "19 planes", build: convolution19Scene },
+  { name: "3D filter", build: convolution3dScene },
+  { name: "64 filters", build: featureMapsScene },
+  { name: "Batch norm", build: batchNormScene },
+  { name: "ReLU", build: reluScene },
+  { name: "Stem in 3D", build: stem3dScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };

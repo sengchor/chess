@@ -9,10 +9,10 @@ export function fade(tl, mesh, opacity, duration, at) {
   tl.to(mesh.material, { opacity, duration, ease: "none" }, at);
 }
 
-export function popIn(tl, mesh, at) {
+export function popIn(tl, mesh, at, opacity = 1) {
   const { x, y } = mesh.scale;
   mesh.userData.fullScale = { x, y };  // the tween below changes mesh.scale at once
-  fade(tl, mesh, 1, 0.15, at);
+  fade(tl, mesh, opacity, 0.15, at);
   tl.fromTo(mesh.scale, { x: x * 0.4, y: y * 0.4 }, { x, y, duration: 0.4, ease: "back.out(2)" }, at);
 }
 

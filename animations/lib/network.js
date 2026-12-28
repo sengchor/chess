@@ -5,7 +5,7 @@ import { COLORS } from "./config.js";
 import { createFlat, unitPlane } from "./shapes.js";
 import { fade } from "./timeline.js";
 
-const NODE = { radius: 0.13, border: 0.03, step: 0.42 };
+const NODE = { radius: 0.17, border: 0.035, step: 0.62 };
 const LINE = 0.022;  // width
 const WEAK = 0.08, STRONG = 0.6;  // how clear a line is, for a small and a large weight
 const LAYER_STEP = 0.13;  // seconds from one layer to the next

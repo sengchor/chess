@@ -34,10 +34,10 @@ const ROWS = [
 const GRID = { size: 1.12, x: 1, y: 3.3, rowStep: 2.05, labelY: -0.78, left: 8.1 };  // left: how far the rows move when the board is gone
 
 /** Then they lie on each other. turn and tilt: how a plane lies. */
-const STACK = { size: 3.7, x: 1.5, top: 2.2, step: 0.288, turn: Math.PI / 6, tilt: -1.16 };
+const STACK = { size: 3.7, x: 0, top: 2.2, step: 0.288, turn: Math.PI / 6, tilt: -1.16 };
 const EDGE = { color: 0x8c8c8c, size: 1.03 };  // a thin line around each plane, or planes that overlap look like one surface
 const TINT = 0.22;  // how strong the colour of a group is on its planes
-const SIDE = 2.7;  // the stack is built this far to the right, beside the rows, and then moves to the middle
+const SIDE = 4.2;  // the stack is built this far to the right, beside the rows, and then moves to the middle
 const BRACE = { width: 0.35, margin: 0.08 };  // margin: above and below the planes of a group
 
 const ROWS_START = 1.3, ROW_TIME = 0.35;  // between the rows, when they appear

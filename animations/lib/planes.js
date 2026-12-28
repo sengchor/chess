@@ -13,7 +13,7 @@ const FULL_CELL = { fill: "#f5f596", text: "#262626", font: 0.6, baseline: 0.72 
 const SMALL_CELL = { fill: "#5c5c3c", text: "#f5f596", font: 0.36, baseline: 0.63 };
 
 /** 64 cells. ones: the squares with `value`, a1 = 0. The others are 0. */
-export function planeTexture(ones, value = "1", size = 768) {
+export function planeTexture(ones, value = "1", size = 768, zero = "0") {  // zero: "" leaves the other cells empty
   const { fill, text, font, baseline } = value === "1" ? FULL_CELL : SMALL_CELL;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -28,7 +28,7 @@ export function planeTexture(ones, value = "1", size = 768) {
     ctx.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
     ctx.fillStyle = isOne ? text : "#6e6e6e";
     ctx.font = `${isOne ? 600 : 400} ${cell * (isOne ? font : 0.6)}px ${FONT}`;
-    ctx.fillText(isOne ? value : "0", x + cell / 2, y + cell * (isOne ? baseline : 0.72));
+    ctx.fillText(isOne ? value : zero, x + cell / 2, y + cell * (isOne ? baseline : 0.72));
   }
   const texture = canvasTexture(canvas);
   texture.generateMipmaps = true;

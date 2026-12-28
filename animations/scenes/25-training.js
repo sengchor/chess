@@ -21,7 +21,7 @@ import { MORE_STEP, SIDE, STEP } from "./24-batches.js";
 
 // The batches are in the upper half of the picture. In this view one unit is one unit of the flat stage
 const VIEW = { azimuth: 0, elevation: 0, distance: STAGE_DISTANCE, x: 0, y: -1.75, z: 0 };
-const NETWORK = { layers: [6, 8, 8, 4], x: 0, y: -1.95, width: 5.4 };
+const NETWORK = { layers: [4, 5, 5, 3], x: 0, y: -1.95, width: 5.4 };
 const HEADING_Y = 0.1, CAPTION_Y = -4.05;
 const LABEL_Y = 3.9;  // above the cards, which leave downwards
 const TRAINED = 4;  // so many batches are shown

@@ -23,6 +23,14 @@ export function createFlat(geometry, color) {
   }));
 }
 
+/** Only the border of a rectangle. */
+export function outlineGeometry(width, height, border) {
+  const rectangle = (Type, w, h) => new Type([[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => new THREE.Vector2(x / 2, y / 2)));
+  const shape = rectangle(THREE.Shape, width, height);
+  shape.holes.push(rectangle(THREE.Path, width - 2 * border, height - 2 * border));
+  return new THREE.ShapeGeometry(shape);
+}
+
 /**
  * A rectangle in the colour of the background, to let things behind it fade out to the right.
  * It is clear at the left end (x = 0) and hides everything from x = fadeWidth to x = width.
