@@ -39,9 +39,9 @@ export function resultTexture({ fill, text, weight }, result, { size = 0.6 } = {
 
 /**
  * A whole feature map or kernel in one picture. values: from the top left. max: the value of the brightest colour.
- * numbers: also draw the values.
+ * numbers: also draw the values. texts: draw these texts in the squares, for values that are longer than one digit.
  */
-export function mapTexture(values, { size, max = 3, numbers = false }) {
+export function mapTexture(values, { size, max = 3, numbers = false, texts = null }) {
   const columns = Math.sqrt(values.length), cell = size / columns, gap = cell * 0.04;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
@@ -54,10 +54,11 @@ export function mapTexture(values, { size, max = 3, numbers = false }) {
     const { fill, text, weight } = RESULT_CELLS[Math.round(Math.min(value / max, 1) * (RESULT_CELLS.length - 1))];
     ctx.fillStyle = fill;
     ctx.fillRect(x + gap, y + gap, cell - 2 * gap, cell - 2 * gap);
-    if (!numbers) return;
+    if (!numbers && !texts) return;
+    const textSize = texts ? 0.36 : 0.6;
     ctx.fillStyle = text;
-    ctx.font = `${weight} ${cell * 0.6}px ${FONT}`;
-    ctx.fillText(String(value), x + cell / 2, y + cell * 0.72);
+    ctx.font = `${weight} ${cell * textSize}px ${FONT}`;
+    ctx.fillText(texts ? texts[i] : String(value), x + cell / 2, y + cell * (0.5 + textSize * 0.22 / 0.6));  // centred
   });
   return canvasTexture(canvas);
 }

@@ -30,7 +30,7 @@ const MARK = { color: GROUP_COLORS.blue, tint: 0.25, border: 0.035 };
 const SUM = { x: 3.45, y: -2.4, columns: 7, stepX: 0.63, stepY: 0.68, size: 0.42, totalX: 6.55, totalSize: 0.55 };
 
 // Simple examples, not from the trained network. The first one is the kernel of scene 27
-const KERNELS = [
+export const KERNELS = [
   WEIGHTS.flat().join(""), "010000010", "001010100", "000111000", "000010000", "010010000",
   "101000000", "000010001", "001000100", "010010010", "000011000", "000010000",
   "110000000", "000000011", "001001000", "100100000",

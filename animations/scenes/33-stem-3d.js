@@ -6,22 +6,22 @@
 // The batch norm and ReLU change the numbers on the wall.
 //
 // Uses:  convolution19, batchNorm, relu
-// Adds:  stem3d  { group }
+// Adds:  stem3d  { group, flat }, flat: the texts in front of the 3D stage
 // The 3D stage is on after this scene, only with the stem.
 import * as THREE from "three";
 import { parsePlacement, positionTexture } from "../lib/board.js";
 import { createRandom } from "../lib/boxes.js";
-import { COLORS, GROUP_COLORS, STAGE } from "../lib/config.js";
+import { GROUP_COLORS } from "../lib/config.js";
 import { POSITION } from "../lib/convolution.js";
-import { canvasTexture, createFlat, createText, placeText } from "../lib/shapes.js";
+import {
+  COLOR, createCaptions, createGlow, createState, format, NEURON, part, signColor, squareAt, strengthOf,
+} from "../lib/numbers3d.js";
+import { createFlat } from "../lib/shapes.js";
 import { aim, space } from "../lib/space.js";
 import { runStem, stemWeights } from "../lib/stem.js";
 import { createTimeline, fade, hold } from "../lib/timeline.js";
 
-const COLOR = {
-  positive: new THREE.Color(COLORS.highlight), negative: new THREE.Color(0x4a9bf5), zero: new THREE.Color(0x44444a),
-  mark: GROUP_COLORS.orange,  // the patch and its neuron
-};
+const MARK = GROUP_COLORS.orange;  // the patch and its neuron
 
 // Everything stands upright and faces to the left (-x). z: from the first to the last column
 const BOARD = { x: -26, size: 6.6 };
@@ -37,7 +37,6 @@ const FIRST_SQUARE = 29; // where one neuron is explained
 
 /** The size of a number: from `min` for 0 to `max` for `full` and more. */
 const WEIGHT = { min: 0.035, max: 0.3, full: 0.6 };
-const NEURON = { min: 0.022, max: 0.165 };
 const FULL = { convolution: 0.75, batchNorm: 1.7 };
 
 const VIEWS = {
@@ -52,39 +51,7 @@ const VIEWS = {
   wallClose: { azimuth: -52, elevation: 8, distance: 27, x: WALL.x, y: 0, z: 1 },
   end: { azimuth: -31, elevation: 21, distance: 62, x: -4.5, y: 0.2, z: 0 },
 };
-const TITLE = { y: 4.18, size: 0.45, lineY: 3.68, lineSize: 0.36 };
-const SHADE = { solid: 1.25, soft: 0.8, outside: 3 };  // the background colour behind the texts, over the wall
-const LEGEND = { y: -4.15, size: 0.3, dot: 0.1, gap: 0.6 };
-
 const { lerp, clamp } = THREE.MathUtils;
-const smooth = (t) => t * t * (3 - 2 * t);
-const part = (value, start, length) => smooth(clamp((value - start) / length, 0, 1));
-const format = (value) => value.toFixed(2).replace("-", "\u2212");
-
-/** Numbers that a timeline can move. `draw` runs after each change, so every moment can be reached directly. */
-function createState(values, draw) {
-  const state = {};
-  for (const name of Object.keys(values)) {
-    Object.defineProperty(state, name, {
-      get: () => values[name],
-      set: (value) => { values[name] = value; draw(values); },
-    });
-  }
-  draw(values);
-  return state;
-}
-
-/** A soft round light, for the numbers that travel along the lines. */
-function glowTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  for (const [stop, alpha] of [[0, 1], [0.25, 0.85], [0.45, 0.25], [1, 0]]) gradient.addColorStop(stop, `rgba(255, 255, 255, ${alpha})`);
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  return canvasTexture(canvas);
-}
 
 export function stem3dScene(world) {
   const inputs = world.convolution19.planes.map(({ squares }) => {
@@ -115,28 +82,7 @@ export function stem3dScene(world) {
     group.add(mesh);
     return mesh;
   };
-  /** Lines or lights that add to the colours behind them. A black one cannot be seen. */
-  const glowing = { transparent: true, opacity: 0, vertexColors: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending };
-  const createGlowing = (Type, material, count) => {
-    const geometry = new THREE.BufferGeometry();
-    for (const name of ["position", "color"]) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-    const mesh = new Type(geometry, material);
-    mesh.frustumCulled = false;
-    group.add(mesh);
-    const { position, color: colors } = geometry.attributes;
-    return {
-      mesh,
-      set(i, { x, y, z }, tint, strength) {
-        position.setXYZ(i, x, y, z);
-        colors.setXYZ(i, tint.r * strength, tint.g * strength, tint.b * strength);
-      },
-      update() { position.needsUpdate = colors.needsUpdate = true; },
-    };
-  };
-  const createLines = (count) => createGlowing(THREE.LineSegments, new THREE.LineBasicMaterial(glowing), count * 2);
-  const lightTexture = glowTexture();
-  const createLights = (count, size) => createGlowing(THREE.Points, new THREE.PointsMaterial({ ...glowing, map: lightTexture, size }), count);
-  const signColor = (value) => (value < 0 ? COLOR.negative : COLOR.positive);
+  const { createLines, createLights } = createGlow(group);
 
   // 1. The board, and a plane for each of its 19 kinds of facts
   const board = createFlat(new THREE.PlaneGeometry(BOARD.size, BOARD.size), 0xffffff);
@@ -175,7 +121,6 @@ export function stem3dScene(world) {
   const random = createRandom(8);
   const delays = Array.from({ length: COUNT }, () => random());
   const cubes = createInstances(new THREE.BoxGeometry(1, 1, 1), COUNT * PLANES * 9);
-  const strengthOf = (value, full) => Math.min(Math.abs(value) / full, 1) ** 0.7;
   /** The colour of a number: grey near 0. */
   const colorOf = (value, strength) => new THREE.Color().lerpColors(COLOR.zero, signColor(value), Math.min(0.15 + strength * 1.3, 1));
   stemWeights.forEach((weights, k) => weights.forEach((weight, j) => {
@@ -252,7 +197,7 @@ export function stem3dScene(world) {
 
   // 4. The patch: a box through all planes, and a frame around the neuron that it gives
   // It is hidden until it is used. Without depthWrite, because the lines would cut black gaps into the planes while they fade
-  const markMaterial = new THREE.LineBasicMaterial({ color: COLOR.mark, transparent: true, opacity: 0, depthWrite: false, fog: false });
+  const markMaterial = new THREE.LineBasicMaterial({ color: MARK, transparent: true, opacity: 0, depthWrite: false, fog: false });
   const createFrame = (x, y, z) => {
     const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(x, y, z)), markMaterial);
     frame.renderOrder = 1;  // after the planes
@@ -262,14 +207,8 @@ export function stem3dScene(world) {
   };
   const patchSize = 3 * PLANE.cell, depth = (PLANES - 1) * PLANE.step + 0.5;
   const patch = createFrame(depth, patchSize, patchSize), targetSize = WALL.cell * WALL.hero, target = createFrame(targetSize, targetSize, targetSize);
-  const patchFill = createFlat(new THREE.BoxGeometry(depth, patchSize, patchSize), COLOR.mark);
+  const patchFill = createFlat(new THREE.BoxGeometry(depth, patchSize, patchSize), MARK);
   patch.add(patchFill);
-
-  /** Where the filter is for a square with a fraction: it rests on a square and then goes on to the next one. */
-  const squareAt = (square) => {
-    const i = Math.min(Math.floor(square), 63), next = Math.min(i + 1, 63), t = part(square - i, 0.55, 0.45);
-    return { i, row: lerp(Math.floor(i / 8), Math.floor(next / 8), t), col: lerp(i % 8, next % 8, t) };
-  };
 
   // 5. One filter: a line from each of the 171 inputs to its weight, and on to the neuron. The light on a line is
   // input x weight, so a line from an empty square is almost dark
@@ -329,53 +268,11 @@ export function stem3dScene(world) {
     allLights.update();
   });
 
-  // Flat texts at the top, and what the colours mean
-  const flat = new THREE.Group();
-  world.scene.add(flat);
-  const flatText = (value, options, x, y) => {
-    const text = createText(value, { color: COLORS.text, ...options });
-    text.position.set(x, y, 0);
-    flat.add(text);
-    return text;
-  };
-  const shadeHeight = SHADE.outside + SHADE.solid + SHADE.soft;  // the window can be taller than the stage
-  const shades = [1, -1].map((side) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = 128;
-    const ctx = canvas.getContext("2d"), gradient = ctx.createLinearGradient(0, side > 0 ? 0 : 128, 0, side > 0 ? 128 : 0);
-    gradient.addColorStop((SHADE.outside + SHADE.solid) / shadeHeight, "rgba(255, 255, 255, 1)");
-    gradient.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 1, 128);
-    const shade = createFlat(new THREE.PlaneGeometry(80, shadeHeight), COLORS.background);
-    shade.material.map = canvasTexture(canvas);
-    shade.position.set(0, side * (STAGE.height / 2 + SHADE.outside - shadeHeight / 2), -0.5);
-    flat.add(shade);
-    return shade;
-  });
-  const legend = [];
-  const legendTexts = ["positive", "negative", "larger = further from 0"].map((value) => flatText(value, { size: LEGEND.size }, 0, LEGEND.y));
-  let end = -3.55;
-  legendTexts.forEach((text, i) => {
-    if (i < 2) {
-      const dot = createFlat(new THREE.CircleGeometry(LEGEND.dot, 32), [COLOR.positive, COLOR.negative][i]);
-      dot.position.set(end + LEGEND.dot, LEGEND.y, 0);
-      flat.add(dot);
-      legend.push({ mesh: dot, opacity: 1 });
-      end += 2 * LEGEND.dot + 0.12;
-    }
-    end = placeText(text, end, LEGEND.y) + LEGEND.gap;
-    legend.push({ mesh: text, opacity: 0.6 });
-  });
+  // Flat texts at the top
+  const { flat, shade, showTitle: addTitle } = createCaptions(world.scene);
 
   const tl = createTimeline();
-  let shown = [];
-  const showTitle = (title, line, at) => {
-    for (const mesh of shown) fade(tl, mesh, 0, 0.3, at);
-    shown = [flatText(title, { size: TITLE.size, weight: 600 }, 0, TITLE.y), ...(line ? [flatText(line, { size: TITLE.lineSize }, 0, TITLE.lineY)] : [])];
-    shown.forEach((mesh, i) => fade(tl, mesh, [1, 0.5][i], 0.4, at + 0.3));
-  };
+  const showTitle = (title, line, at) => addTitle(tl, title, line, at);
   const move = (view, at, duration, ease = "sine.inOut") => aim(tl, { ...VIEWS[view], ease }, at, duration);
   const go = (state, values, at, duration, ease = "none") => tl.to(state, { ...values, duration, ease }, at);
 
@@ -403,7 +300,6 @@ export function stem3dScene(world) {
   tl.set(cubes.material, { opacity: 1 }, at);
   go(filters, { hero: 1 }, at + 1, 1.8);
   showTitle("One filter", "19\u00d73\u00d73 = 171 weights", at + 1);
-  for (const { mesh, opacity } of legend) fade(tl, mesh, opacity, 0.4, at + 1.8);
   tl.set([patch, target], { visible: true }, at + 2.6);
   tl.to(markMaterial, { opacity: 1, duration: 0.4, ease: "none" }, at + 2.6);
   fade(tl, patchFill, 0.1, 0.4, at + 2.6);
@@ -433,7 +329,7 @@ export function stem3dScene(world) {
   tl.to(markMaterial, { opacity: 0, duration: 0.3, ease: "none" }, at);
   fade(tl, patchFill, 0, 0.3, at);
   move("all", at, 3.4);
-  for (const shade of shades) fade(tl, shade, 1, 1, at);
+  fade(tl, shade, 1, 1, at);
   go(filters, { wide: 0 }, at + 0.4, 1, "power1.inOut");
   go(wall, { wide: 0 }, at + 0.4, 1, "power1.inOut");
   go(wall, { others: 1 }, at + 1.4, 2);
@@ -492,7 +388,7 @@ export function stem3dScene(world) {
   go(together, { square: 63 }, at + 2.4, 9.6);
   move("allClose", at + 4.4, 7.6);
 
-  world.stem3d = { group };
+  world.stem3d = { group, flat };
   hold(tl, 3);
   return tl;
 }

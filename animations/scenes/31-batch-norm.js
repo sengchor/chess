@@ -1,10 +1,11 @@
 // Scene 31: the batch norm after the convolution. The numbers of a channel can be anything, so they are moved and
 // scaled until their mean is 0 and their standard deviation is 1. Both are measured over all squares of all
 // positions in the batch, separately for each channel. Shown for the first feature map, and then for all 64.
+// It starts with 31-batch-mean-std.js: where the positions of the batch come from, and how both numbers are calculated.
 //
 // This is nn.BatchNorm2d(c_out) of conv_bn() in ml/model.py, in training.
 //
-// Uses:  convolution19, convolution3d, featureMaps
+// Uses:  convolution, convolution19, convolution3d, featureMaps
 // Adds:  batchNorm  { group, input, output, cells, marks, maps, mapsSize }
 //        cells: the numbers after the batch norm { row, col, number, value, cell }, value: as text
 //        marks: the blue marks on a square of both planes { planeX, mark, tint, frame }
@@ -16,19 +17,20 @@ import { planeTexture } from "../lib/planes.js";
 import { createFlat, createGlyph, createRunningText, createText, outlineGeometry, placeText, textWidth, unitPlane } from "../lib/shapes.js";
 import { createTimeline, fade, hold, popIn, swap } from "../lib/timeline.js";
 import { FRAME, MAPS, slotAt } from "./30-feature-maps.js";
+import { showMeanAndStd } from "./31-batch-mean-std.js";
 
 // Mean and standard deviation of each channel. Measured: the 64 example filters of scene 30 on a batch of 1024 real
-// positions from data/2016-02, so new filters need new numbers. Many are higher than in the maps of this position,
+// positions, the one in 31-batch-mean-std.js, so new filters need new numbers. Many are higher than in the maps of this position,
 // because the castling planes are full of 1 in many other positions
 const STATS = [
-  [1.9, 2.5], [1.0, 1.1], [1.5, 2.4], [1.9, 3.0], [0.9, 1.2], [2.0, 3.2], [1.4, 1.9], [2.5, 4.4],
-  [1.2, 1.8], [2.7, 3.8], [1.7, 3.0], [2.7, 3.8], [1.6, 2.5], [2.3, 3.3], [1.5, 1.7], [1.5, 2.1],
-  [1.7, 2.5], [2.1, 2.7], [1.5, 2.5], [0.3, 0.6], [1.2, 1.8], [1.8, 2.9], [0.4, 0.6], [2.4, 3.7],
-  [1.6, 2.5], [2.4, 3.8], [1.6, 2.0], [1.4, 1.6], [0.8, 1.1], [2.1, 3.0], [0.2, 0.5], [1.5, 1.9],
+  [1.9, 2.5], [1.0, 1.1], [1.5, 2.4], [1.9, 3.0], [0.9, 1.2], [1.9, 3.2], [1.4, 1.9], [2.5, 4.3],
+  [1.1, 1.8], [2.7, 3.8], [1.7, 3.0], [2.6, 3.8], [1.6, 2.5], [2.3, 3.3], [1.5, 1.7], [1.5, 2.0],
+  [1.7, 2.5], [2.1, 2.7], [1.5, 2.5], [0.3, 0.5], [1.2, 1.8], [1.8, 2.9], [0.4, 0.6], [2.4, 3.7],
+  [1.5, 2.5], [2.3, 3.8], [1.5, 2.0], [1.3, 1.6], [0.8, 1.1], [2.1, 3.0], [0.2, 0.4], [1.5, 1.9],
   [1.4, 2.2], [0.6, 0.7], [1.5, 1.9], [1.2, 1.6], [1.6, 2.0], [1.2, 1.7], [2.0, 3.1], [1.9, 2.8],
-  [1.4, 2.1], [1.2, 2.0], [0.9, 1.2], [1.6, 2.2], [1.6, 2.1], [1.2, 1.7], [0.8, 1.3], [0.6, 0.9],
+  [1.4, 2.1], [1.2, 2.0], [0.9, 1.2], [1.6, 2.1], [1.6, 2.1], [1.2, 1.7], [0.8, 1.3], [0.6, 0.9],
   [0.6, 0.9], [1.9, 2.6], [0.5, 0.7], [1.2, 2.3], [1.0, 1.6], [2.4, 3.7], [2.5, 3.8], [1.6, 2.5],
-  [2.1, 2.7], [1.5, 2.2], [1.3, 2.0], [1.4, 1.9], [1.0, 1.3], [2.1, 3.3], [1.3, 1.7], [0.7, 0.9],
+  [2.1, 2.7], [1.4, 2.1], [1.3, 2.0], [1.3, 1.9], [1.0, 1.3], [2.0, 3.3], [1.3, 1.7], [0.7, 0.9],
 ];
 const [MEAN, STD] = STATS[0];
 
@@ -47,11 +49,11 @@ const SHOWN = [{ row: 0, col: 0 }, { row: 3, col: 3 }];
 const FLY_TIME = 0.9, FLY_STEP = 0.6;  // the numbers go to the calculation, one after the other
 const QUICK_TIME = 0.07, MOVE_TIME = 0.6;
 
-const MOVE = 0.3;     // the first feature map comes to the left
-const BATCH = 2.4;    // the maps of the other positions
-const MEASURE = 4.2, MEASURE_STEP = 1.7;
-const OUTPUT = 7.8;
-const START = 9;
+// Times after the formulas of the mean and the standard deviation
+const STACK = 0.2;    // the maps of the other positions go behind the first one, and all of them become large
+// Times after that
+const OUTPUT = 1.7;
+const START = 2.9;
 
 /** At the end: all channels, before and after. x: the middle of each grid, to the left and to the right. */
 export const GRID = { ...MAPS, x: 4 };
@@ -254,7 +256,7 @@ export function batchNormScene(world) {
 
   const tl = createTimeline();
 
-  // 1. Only the first feature map stays, and it is large again
+  // 1. Only the first feature map stays. The batch, and how its mean and standard deviation are calculated
   const kept = new Set(), leaving = [];
   firstMap.mesh.traverse((mesh) => kept.add(mesh));
   for (const root of [lastGroup, ...planes.map(({ mesh }) => mesh)]) {
@@ -262,36 +264,36 @@ export function batchNormScene(world) {
   }
   for (const { material } of [inputStack.title, inputStack.sizeText, featureStack.title, featureStack.sizeText, ...filterTexts]) leaving.push(material);
   tl.to(leaving, { opacity: 0, duration: 0.4, ease: "none" }, 0);
-  const edgeSize = 1 + 2 * BEHIND.border / PLANES.size;
   tl.set(firstMap.mesh.position, { z: LAYER.flying }, 0);
-  tl.to(firstMap.mesh.position, { x: -PLANES.x, y: PLANES.y, duration: 1.1 }, MOVE);
-  tl.to(firstMap.mesh.scale, { x: PLANES.size, y: PLANES.size, duration: 1.1 }, MOVE);
-  tl.to(firstMap.edge.scale, { x: edgeSize, y: edgeSize, duration: 1.1 }, MOVE);
-  fade(tl, numbers, 1, 0.5, MOVE + 0.6);
-  fade(tl, input.title, 1, 0.3, MOVE + 0.9);
-  fade(tl, input.size, 0.5, 0.3, MOVE + 0.9);
+  const { end: explained, hide, stackMaps, removeOthers } = showMeanAndStd(tl, group, { map: firstMap, numbers });
 
-  // 2. The same filter gives such a map for each position of the batch
+  // 2. The maps of the other positions go behind the first one and become simple planes. The stack becomes large.
+  // Then the two planes of this scene take the place of those behind the first map
+  hide(explained, 0.4);
+  const measured = stackMaps(explained + STACK, { x: -PLANES.x, y: PLANES.y, size: PLANES.size });
+  tl.set(input.behind.flat().map(({ material }) => material), { opacity: 1 }, measured);
+  removeOthers(measured);
+
+  // 3. The mean and the standard deviation of all these numbers. They fade in while the stack becomes slower
+  const textsAt = measured - 0.4;
+  for (const { material } of [input.title, mean.label, mean.number, std.label, std.number]) tl.to(material, { opacity: 1, duration: 0.5, ease: "sine.inOut" }, textsAt);
+  for (const { material } of [input.batchSize, mean.note, std.note]) tl.to(material, { opacity: 0.5, duration: 0.5, ease: "sine.inOut" }, textsAt);
   const showBatch = ({ size, batchSize, behind }, at) => {
     swap(tl, size, batchSize, at, 0.5);
     behind.forEach((meshes, i) => { for (const mesh of meshes) fade(tl, mesh, 1, 0.5, at + 0.1 + i * 0.4); });
   };
-  showBatch(input, BATCH);
-
-  // 3. The mean and the standard deviation of all these numbers
   const showMeasure = ({ label, number, note }, at) => {
     fade(tl, label, 1, 0.3, at);
     popIn(tl, number, at + 0.1);
     if (note) fade(tl, note, 0.5, 0.3, at + 0.2);
   };
-  [mean, std].forEach((measure, i) => showMeasure(measure, MEASURE + i * MEASURE_STEP));
 
   // 4. The result has the same size
-  for (const mesh of [output.plane, output.title]) fade(tl, mesh, 1, 0.4, OUTPUT);
-  fade(tl, output.size, 0.5, 0.4, OUTPUT);
+  for (const mesh of [output.plane, output.title]) fade(tl, mesh, 1, 0.4, measured + OUTPUT);
+  fade(tl, output.size, 0.5, 0.4, measured + OUTPUT);
 
   // 5. The same calculation for each number
-  let at = START;
+  let at = measured + START;
   for (const { tint, frame } of marks) {
     fade(tl, tint, MARK.tint, 0.3, at);
     fade(tl, frame, 1, 0.3, at);

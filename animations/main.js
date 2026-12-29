@@ -8,6 +8,8 @@
 // world holds what is on the stage. Each scene lists at the top what it uses and what it adds.
 // All scenes are built before anything plays: while building, a mesh is still where it was
 // created, not where an earlier scene will have moved it.
+// Building is fast. Only what the current scene shows is drawn (lib/stage.js), and only its pictures and those of
+// the next scene are loaded into the graphics card (lib/preload.js).
 //
 // The flat stage is in lib/stage.js. Scenes in 3D also use lib/space.js.
 //
@@ -16,6 +18,7 @@ import { gsap } from "gsap";
 import { scene, startRendering } from "./lib/stage.js";
 import { createBoard } from "./lib/board.js";
 import { createPlayer } from "./lib/player.js";
+import { startPreloading, takeNewTextures } from "./lib/preload.js";
 import { START_PLACEMENT } from "./lib/config.js";
 import { squaresScene } from "./scenes/01-squares.js";
 import { lettersScene } from "./scenes/02-letters.js";
@@ -50,6 +53,21 @@ import { featureMapsScene } from "./scenes/30-feature-maps.js";
 import { batchNormScene } from "./scenes/31-batch-norm.js";
 import { reluScene } from "./scenes/32-relu.js";
 import { stem3dScene } from "./scenes/33-stem-3d.js";
+import { residualBlockScene } from "./scenes/34-residual-block.js";
+import { stemOutputScene } from "./scenes/35-stem-output.js";
+import { blockConvolutionScene } from "./scenes/36-block-convolution.js";
+import { blockBatchNormScene } from "./scenes/37-block-batch-norm.js";
+import { blockReluScene } from "./scenes/38-block-relu.js";
+import { blockConvolution2Scene } from "./scenes/39-block-convolution-2.js";
+import { blockBatchNorm2Scene } from "./scenes/40-block-batch-norm-2.js";
+import { blockSumInputsScene } from "./scenes/41-block-inputs-of-sum.js";
+import { blockSumScene } from "./scenes/42-block-sum.js";
+import { blockOutputScene } from "./scenes/43-block-output.js";
+import { blockMapsScene } from "./scenes/44-block-maps.js";
+import { blockSizesScene } from "./scenes/45-block-sizes.js";
+import { residualTowerScene } from "./scenes/46-residual-tower.js";
+import { blockSightScene } from "./scenes/47-block-sight.js";
+import { residualTower3dScene } from "./scenes/48-residual-tower-3d.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -85,6 +103,21 @@ const SCENES = [
   { name: "Batch norm", build: batchNormScene },
   { name: "ReLU", build: reluScene },
   { name: "Stem in 3D", build: stem3dScene },
+  { name: "Residual block", build: residualBlockScene },
+  { name: "Stem output", build: stemOutputScene },
+  { name: "Conv in the block", build: blockConvolutionScene },
+  { name: "BatchNorm in the block", build: blockBatchNormScene },
+  { name: "ReLU in the block", build: blockReluScene },
+  { name: "Second conv in the block", build: blockConvolution2Scene },
+  { name: "Second BatchNorm in the block", build: blockBatchNorm2Scene },
+  { name: "x and F(x)", build: blockSumInputsScene },
+  { name: "x + F(x)", build: blockSumScene },
+  { name: "ReLU after the sum", build: blockOutputScene },
+  { name: "Block output", build: blockMapsScene },
+  { name: "Block input and output", build: blockSizesScene },
+  { name: "Residual tower", build: residualTowerScene },
+  { name: "What each block sees", build: blockSightScene },
+  { name: "Residual tower in 3D", build: residualTower3dScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };
@@ -94,8 +127,9 @@ const movie = gsap.timeline();
 const chapters = SCENES.map(({ name, build }) => {
   const start = movie.duration();
   movie.add(build(world), start);
-  return { name, start, end: movie.duration() };
+  return { name, start, end: movie.duration(), textures: takeNewTextures() };
 });
 
 createPlayer(movie, chapters);
+startPreloading(movie, chapters);
 startRendering();

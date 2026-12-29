@@ -10,6 +10,7 @@
 // The 3D stage is off after this scene.
 import * as THREE from "three";
 import { COLORS, GROUP_COLORS } from "../lib/config.js";
+import { BORDER, GROW, growArrow, LINE, NEXT, PART, popBox } from "../lib/diagram.js";
 import { canvasTexture, createFlat, createGlyph, createText, FONT, outlineGeometry, unitPlane } from "../lib/shapes.js";
 import { space } from "../lib/space.js";
 import { createTimeline, fade, hold, popIn } from "../lib/timeline.js";
@@ -26,7 +27,7 @@ const INPUT = { x: -7.22, titleX: -7.1, count: 8, cells: 6, length: 0.48, height
  * The frames, x and y are the centre. Everything in a frame is placed from its centre.
  * color: of the blocks. columns: the steps of a head.
  */
-const PANEL = { border: 0.018, title: 0.38, rowY: -0.3 };  // title: below the upper border
+const PANEL = { title: 0.38, rowY: -0.3 };  // title: below the upper border
 const STEM = { x: -5.175, y: 0.04, width: 1.42, height: 2.85, color: WHITE };
 const TOWER = { x: -1.87, y: 0.04, width: 3.91, height: 2.85, color: WHITE, blocks: 6, step: 0.576 };
 const POLICY = { x: 4.425, y: 1.7, width: 7.15, height: 2.85, color: GROUP_COLORS.blue, columns: [-2.795, -1.58, -0.2, 1.295, 2.79] };
@@ -34,17 +35,9 @@ const VALUE = { x: 4.425, y: -1.7, width: 7.15, height: 2.85, color: GROUP_COLOR
 const SPLIT_X = 0.4;  // where the line divides
 
 const TITLE = 0.37, STEP = 0.285, SMALL = 0.275, SHAPE = 0.3;  // sizes of the texts
-/** A step with only a name: a box around it, always of the same size. tint: how strong its colour is, white: how much white is in it. */
-const NAME = { width: 0.97, height: 0.58, tint: 0.2, white: 0.12 };
+/** A step with only a name: a box around it, always of the same size. */
+const NAME = { width: 0.97, height: 0.58 };
 const TWO_LINES = { size: 0.235, step: 0.22 };  // a name of two lines is smaller, to stay in the box
-const LINE = { width: 0.04, gap: 0.06 };  // gap: free space at both ends
-const HEAD = { length: 0.17, width: 0.2 };  // of an arrow
-
-const GROW = 0.3, NEXT = 0.45;  // a line grows, and the time from one step to the next
-const PART = 0.6;  // time to read before the next part
-
-const headGeometry = new THREE.ShapeGeometry(new THREE.Shape(
-  [[-HEAD.length, HEAD.width / 2], [-HEAD.length, -HEAD.width / 2], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y))));
 
 /** Its left and right side are upright. The other two go up to the right, at 45 degrees. */
 function parallelogram(width, height) {
@@ -90,24 +83,9 @@ export function networkStructureScene(world) {
   let at = 0;
 
   /** An arrow that grows from one point to another, or only its line. */
-  const connect = (from, to, start, hasHead = true) => {
-    const length = Math.hypot(to.x - from.x, to.y - from.y), headLength = hasHead ? HEAD.length : 0;
-    const arrow = add(new THREE.Group(), from.x, from.y);
-    arrow.rotation.z = Math.atan2(to.y - from.y, to.x - from.x);
-    const line = createFlat(new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0), COLORS.mutedText);
-    line.scale.set(0.001, LINE.width, 1);
-    arrow.add(line);
-    tl.set(line.material, { opacity: 1 }, start);
-    tl.to(line.scale, { x: length - headLength, duration: GROW }, start);
-    if (!hasHead) return;
-    const head = createFlat(headGeometry, COLORS.mutedText);
-    head.position.x = headLength;  // the point of the arrow
-    arrow.add(head);
-    tl.set(head.material, { opacity: 1 }, start);
-    tl.to(head.position, { x: length, duration: GROW }, start);
-  };
+  const connect = (from, to, start, hasHead = true) => growArrow(tl, group, from, to, start, hasHead ? {} : { head: null });
   const frame = ({ x, y, width, height }, title, start) => {
-    fade(tl, add(createFlat(outlineGeometry(width, height, PANEL.border), WHITE), x, y), 1, 0.3, start);
+    fade(tl, add(createFlat(outlineGeometry(width, height, BORDER), WHITE), x, y), 1, 0.3, start);
     fade(tl, text(title, TITLE, x, y + height / 2 - PANEL.title, { color: "#ffffff" }), 1, 0.3, start);
   };
   /** What a layer does, in one or two lines that end above `bottom`. */
@@ -223,10 +201,7 @@ export function networkStructureScene(world) {
         block(x, y, width, height, panel.color, at);
         operation(layer, x, y + height / 2, at);
       } else {
-        const tint = add(createFlat(unitPlane, new THREE.Color(panel.color).lerp(new THREE.Color(WHITE), NAME.white)), x, y, -0.01);  // behind the name
-        tint.scale.set(width, height, 1);
-        popIn(tl, tint, at, NAME.tint);
-        popIn(tl, add(createFlat(outlineGeometry(width, height, PANEL.border), WHITE), x, y), at);
+        popBox(tl, group, { x, y, width, height }, panel.color, at);
       }
       for (const mesh of names) popIn(tl, mesh, at);
       shapeText(shape, x, y - height / 2 - 0.28, at + 0.15);
