@@ -24,7 +24,7 @@ import { createFilters, createWall, FILTER_LENGTH, neuronAt, PLANES, SIZE, weigh
 import { nameOf } from "./56-policy-reorder.js";
 
 /** The x of the layers. The first ones are as far from each other as in a block of the tower. */
-const LAYER = { input: 0, filters1: 3.7, middle: 12.4, filters2: 16.1, planes: 26, table: 40, logits: 50, board: 67 };
+export const LAYER = { input: 0, filters1: 3.7, middle: 12.4, filters2: 16.1, planes: 26, table: 40, logits: 50, board: 67 };
 const BOARD_SIZE = 15;
 /** The numbers with the largest ball. */
 const FULL = { input: 2.4, convolution: 4, batchNorm: 4, scores: 10 };
@@ -54,16 +54,16 @@ const VIEWS = {
 const LABEL = { size: 1.5, y: -17.2, z: SIZE / 2, table: { y: -17.2, z: 10 }, logits: { y: -14.2, z: 9 }, board: { y: -9.8, z: 4 } };
 const CONV = "Conv 3×3", ARROW = " → ";
 
-export function policyHead3dScene(world) {
+/**
+ * The policy head in `group`, still hidden. Returns { steps, layers, scores, table, passes, scoreWays, board, marked, arrow, beams, sparks, beam }.
+ * layers: the walls and filters. scores: the balls that go to both tables, table: the same balls, to stay in the first one. passes: the two
+ * convolutions, as for convolve(). board, marked: without and with the marks of the best move. beam: its lines `beams` with the lights `sparks`.
+ */
+export function createPolicyHead(group, world) {
   const inputs = world.tower3d.output, steps = runPolicySteps(inputs), planes = runPolicyOutput(steps.relu);
-  const { from, to, score } = world.policyLogits.best[0];
+  const { from, to } = world.policyLogits.best[0];
   // The best move in the planes: the plane is to_sq, the neuron is from_sq
   const row = 7 - Math.floor(from / 8), col = from % 8, square = row * 8 + col;
-
-  const group = new THREE.Group();
-  group.visible = false;  // other scenes use the 3D stage too
-  space.add(group);
-  const others = space.children.filter((child) => child !== group && !child.isLight);
   const add = (item) => {
     item.mesh.visible = false;  // until it is used
     group.add(item.mesh);
@@ -82,25 +82,14 @@ export function policyHead3dScene(world) {
   const tables = { from: LAYER.planes, table: LAYER.table, x: LAYER.logits, full: FULL.scores };
   const [scores, table] = [0, 1].map(() => add(createScores(planes, { ...tables, best: { from, to } })));
 
-  // 2. One filter of the 1x1 convolution: a line from the same square of all 64 maps to its weight, and on to the neuron
-  const neuron = { x: LAYER.planes, ...neuronAt(to, row, col, WIDE.map, PLANES) };
-  const dots = createPatches(group, { square, start: LAYER.middle, cells: 1 }), target = createTarget(group, neuron, WIDE.map);
-  const hero = createLinks(group, policyLayers[1].weights[to].map((weight, p) => {
-    const through = weightAt(to, p, 4, 1, PLANES);
-    return {
-      p, tint: signColor(weight), strength: Math.min(Math.abs(steps.relu[p][square] * weight) / 1.5, 1) ** 0.7,
-      from: { x: LAYER.middle, ...neuronAt(p, row, col) }, through: { ...through, x: LAYER.filters2 + through.x },
-    };
-  }), neuron);
-
-  // 3. All filters of the two convolutions
+  // 2. All filters of the two convolutions
   const passes = [
     { walls: [input, filters1, middle], start: LAYER.input, end: LAYER.middle, filters: LAYER.filters1, outputs: steps.convolution, full: FULL.convolution, patches: createPatches(group, { square: 0 }) },
-    { walls: [middle, filters2, output], start: LAYER.middle, end: LAYER.planes, filters: LAYER.filters2, outputs: planes, full: FULL.scores, layout: PLANES, patches: dots },
+    { walls: [middle, filters2, output], start: LAYER.middle, end: LAYER.planes, filters: LAYER.filters2, outputs: planes, full: FULL.scores, layout: PLANES, patches: createPatches(group, { square, start: LAYER.middle, cells: 1 }) },
   ].map((pass) => ({ ...pass, ways: createWays(group, pass) }));
   const scoreWays = createScoreWays(group, planes, tables);
 
-  // 4. The board. In its group a square is 1 wide. Two lines go to it from the score of the best move
+  // 3. The board. In its group a square is 1 wide. Two lines go to it from the score of the best move
   const root = new THREE.Group();
   root.position.x = LAYER.board;
   root.rotation.y = -Math.PI / 2;
@@ -137,7 +126,32 @@ export function policyHead3dScene(world) {
     sparks.update();
   });
 
-  // 5. The names of the layers
+  return { steps, layers: { input, filters1, middle, filters2, output }, scores, table, passes, scoreWays, board, marked, arrow, beams, sparks, beam };
+}
+
+export function policyHead3dScene(world) {
+  const { from, to, score } = world.policyLogits.best[0], row = 7 - Math.floor(from / 8), col = from % 8, square = row * 8 + col;
+
+  const group = new THREE.Group();
+  group.visible = false;  // other scenes use the 3D stage too
+  space.add(group);
+  const others = space.children.filter((child) => child !== group && !child.isLight);
+  // 1. The layers, what goes between them, and the board
+  const head = createPolicyHead(group, world), { steps, layers, scores, table, passes, scoreWays, board, marked, arrow, beams, sparks, beam } = head;
+  const { input, filters1, middle, filters2, output } = layers, dots = passes[1].patches;
+
+  // 2. One filter of the 1x1 convolution: a line from the same square of all 64 maps to its weight, and on to the neuron
+  const neuron = { x: LAYER.planes, ...neuronAt(to, row, col, WIDE.map, PLANES) };
+  const target = createTarget(group, neuron, WIDE.map);
+  const hero = createLinks(group, policyLayers[1].weights[to].map((weight, p) => {
+    const through = weightAt(to, p, 4, 1, PLANES);
+    return {
+      p, tint: signColor(weight), strength: Math.min(Math.abs(steps.relu[p][square] * weight) / 1.5, 1) ** 0.7,
+      from: { x: LAYER.middle, ...neuronAt(p, row, col) }, through: { ...through, x: LAYER.filters2 + through.x },
+    };
+  }), neuron);
+
+  // 3. The names of the layers
   const labels = [
     ["Tower output", LAYER.input], [CONV, LAYER.filters1 + FILTER_LENGTH / 2], ["ReLU", LAYER.middle], ["Conv 1×1", LAYER.filters2 + FILTER_LENGTH / 2],
     ["73×8×8", LAYER.planes], ["Flatten", LAYER.table, LABEL.table], ["Policy logits", LAYER.logits, LABEL.logits], [`${nameOf(from)}${ARROW}${nameOf(to)}`, LAYER.board, LABEL.board],

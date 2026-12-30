@@ -2,6 +2,8 @@
 import { loadWeights, rectify, runLayer, unpackLayer } from "./layers.js";
 
 const layer = unpackLayer(await loadWeights("stem"));
+/** For createFilters() of lib/tower3d.js. */
+export const stemLayer = layer;
 export const stemWeights = layer.weights;
 
 /**

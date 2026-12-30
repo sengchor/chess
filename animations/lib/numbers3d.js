@@ -19,7 +19,7 @@ const { clamp } = THREE.MathUtils;
 const smooth = (t) => t * t * (3 - 2 * t);
 /** How much of a part is done, from 0 to 1. It starts at `start`. */
 export const part = (value, start, length) => smooth(clamp((value - start) / length, 0, 1));
-export const format = (value) => value.toFixed(2).replace("-", "\u2212");
+export const format = (value) => value.toFixed(2).replace(/^-0\.00$/, "0.00").replace("-", "\u2212");
 
 /** From 0 to 1, for a number from 0 to `full` and more. */
 export const strengthOf = (value, full) => Math.min(Math.abs(value) / full, 1) ** 0.7;

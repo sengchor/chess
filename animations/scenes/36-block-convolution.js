@@ -111,11 +111,11 @@ export function passAt(done) {
   return { row: Math.floor(i / 8), col, count, last: Math.max(count - 1, 0) };
 }
 
-/** The arrows from the results in the rows ys to a plus sign, and the note next to it. It takes 1.3 s. */
-export function popSum(tl, group, ys, at) {
+/** The arrows from the results in the rows ys to a plus sign, and the note next to it. fromX: where they start. It takes 1.3 s. */
+export function popSum(tl, group, ys, at, { fromX = RESULT.x + 0.5, sum = SUM, note = `sum of all ${COUNT}` } = {}) {
   for (const y of ys) {
-    const from = { x: RESULT.x + 0.5, y }, length = Math.hypot(SUM.x - from.x, SUM.y - y), end = 1 - (SUM.radius + 0.08) / length;
-    growArrow(tl, group, from, { x: from.x + (SUM.x - from.x) * end, y: y + (SUM.y - y) * end }, at, { duration: 0.5 });
+    const from = { x: fromX, y }, length = Math.hypot(sum.x - from.x, sum.y - y), end = 1 - (sum.radius + 0.08) / length;
+    growArrow(tl, group, from, { x: from.x + (sum.x - from.x) * end, y: y + (sum.y - y) * end }, at, { duration: 0.5 });
   }
   at += 0.5;
   const add = (mesh, x, y, z = 0) => {
@@ -123,12 +123,12 @@ export function popSum(tl, group, ys, at) {
     group.add(mesh);
     return mesh;
   };
-  popIn(tl, add(createFlat(new THREE.CircleGeometry(SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y, -0.01), at, 0.2);
-  popIn(tl, add(createFlat(new THREE.RingGeometry(SUM.radius - 0.027, SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y), at);
-  for (const size of [[2 * SUM.arm, SUM.thick], [SUM.thick, 2 * SUM.arm]]) {
-    popIn(tl, add(createFlat(new THREE.PlaneGeometry(...size), COLORS.text), SUM.x, SUM.y), at);
+  popIn(tl, add(createFlat(new THREE.CircleGeometry(sum.radius, 64), GROUP_COLORS.green), sum.x, sum.y, -0.01), at, 0.2);
+  popIn(tl, add(createFlat(new THREE.RingGeometry(sum.radius - 0.027, sum.radius, 64), GROUP_COLORS.green), sum.x, sum.y), at);
+  for (const size of [[2 * sum.arm, sum.thick], [sum.thick, 2 * sum.arm]]) {
+    popIn(tl, add(createFlat(new THREE.PlaneGeometry(...size), COLORS.text), sum.x, sum.y), at);
   }
-  fade(tl, add(createText(`sum of all ${COUNT}`, { size: SUM.note, color: COLORS.text }), SUM.totalX, SUM.y - 0.45), 0.6, 0.3, at + 0.2);
+  fade(tl, add(createText(note, { size: sum.note, color: COLORS.text }), sum.totalX, sum.y - 0.45), 0.6, 0.3, at + 0.2);
 }
 
 /** The example filter of a seed: a kernel of 9 weights for each of the 64 channels. */

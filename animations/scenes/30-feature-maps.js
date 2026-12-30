@@ -27,8 +27,8 @@ const FIRST_PASS = 6.6, PASS_TIME = { first: 3.84, last: 0.12 }, FASTER = 0.65;
 const PASS_GAP = 0.12;  // time at the last square, relative to the time of the pass
 export const FRAME = { width: 0.03, filter: 0.58, map: 0.84 };  // the blue lines around the filter and the map in use
 
-/** The place of filter or map k in a grid. */
-export const slotAt = ({ x, y, stepX, stepY }, k) => ({ x: x + (k % COLUMNS - (COLUMNS - 1) / 2) * stepX, y: y - Math.floor(k / COLUMNS) * stepY });
+/** The place of filter or map k in a grid. x, y: the middle of the first row. */
+export const slotAt = ({ x, y, stepX, stepY, columns = COLUMNS }, k) => ({ x: x + (k % columns - (columns - 1) / 2) * stepX, y: y - Math.floor(k / columns) * stepY });
 
 /**
  * Simple examples, not from the trained network: 19 kernels of 0 and 1. Each filter looks at some of the

@@ -1,4 +1,4 @@
-// What the 3D scenes of the tower and the policy head have in common: how the numbers go from one wall through the filters
+// What the 3D scenes of the tower and the two heads have in common: how the numbers go from one wall through the filters
 // of a convolution to the next wall (lib/tower3d.js).
 import * as THREE from "three";
 import { createRandom } from "./boxes.js";
@@ -70,19 +70,19 @@ export function createLinks(group, links, neuron) {
 /**
  * All filters at work: each one gets numbers from all 64 maps. Only some of these lines are drawn. start, filters, end: the x of
  * the wall, the filters and the new wall. outputs: the new maps, full: the number with the brightest line, layout: how
- * the new maps are arranged. Returns { lines, lights, state }: the two meshes. state: square, and flow, how often the lights went
+ * the new maps are arranged, each: the lines to one filter. inputs: how many maps go in, from(map, row, col): the place of their neurons. Returns { lines, lights, state }: the two meshes. state: square, and flow, how often the lights went
  * through the filters.
  */
-export function createWays(group, { start, filters, end, outputs, full, layout = MAPS }) {
-  const { count } = layout, WAYS = count * 3, random = createRandom(8);
+export function createWays(group, { start, filters, end, outputs, full, layout = MAPS, each = 3, inputs = COUNT, from = (map, row, col) => ({ x: start, ...neuronAt(map, row, col) }) }) {
+  const { count } = layout, WAYS = count * each, random = createRandom(8);
   const lines = createGlow(group, { soft: true }).createLines(WAYS + count), lights = createGlow(group).createLights(WAYS, 0.9);
-  const ways = Array.from({ length: WAYS }, (_, n) => ({ map: Math.floor(random() * COUNT), filter: n % count, delay: random() }));
+  const ways = Array.from({ length: WAYS }, (_, n) => ({ map: Math.floor(random() * inputs), filter: n % count, delay: random() }));
   const state = createState({ square: 0, flow: 0 }, ({ square, flow }) => {
     const { i, row, col } = squareAt(square);
     ways.forEach(({ map, filter, delay }, n) => {
       const tile = layout.tileAt(filter), value = outputs[filter][i], tint = signColor(value);
       const points = [
-        { x: start, ...neuronAt(map, row, col) }, { x: filters - 0.1, ...tile },
+        from(map, row, col), { x: filters - 0.1, ...tile },
         { x: filters + FILTER_LENGTH + 0.1, ...tile }, { x: end, ...neuronAt(filter, row, col, 1, layout) },
       ];
       lines.set(n * 2, points[0], COLOR.positive, 0.22);

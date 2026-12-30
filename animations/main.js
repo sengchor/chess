@@ -78,6 +78,16 @@ import { policyFlattenScene } from "./scenes/55-policy-flatten.js";
 import { policyReorderScene } from "./scenes/56-policy-reorder.js";
 import { policyLogitsScene } from "./scenes/57-policy-logits.js";
 import { policyHead3dScene } from "./scenes/58-policy-head-3d.js";
+import { valueHeadScene } from "./scenes/59-value-head.js";
+import { valueConvolutionScene } from "./scenes/60-value-convolution.js";
+import { valueFlattenScene } from "./scenes/61-value-flatten.js";
+import { valueNeuronScene } from "./scenes/62-value-neuron.js";
+import { valueLinearScene } from "./scenes/63-value-linear.js";
+import { valueOutputScene } from "./scenes/64-value-output.js";
+import { valueTanhScene } from "./scenes/65-value-tanh.js";
+import { valueResultScene } from "./scenes/66-value-result.js";
+import { valueHead3dScene } from "./scenes/67-value-head-3d.js";
+import { model3dScene } from "./scenes/68-model-3d.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -138,6 +148,16 @@ const SCENES = [
   { name: "Reorder", build: policyReorderScene },
   { name: "Policy logits", build: policyLogitsScene },
   { name: "Policy head in 3D", build: policyHead3dScene },
+  { name: "Value head", build: valueHeadScene },
+  { name: "Conv in the value head", build: valueConvolutionScene },
+  { name: "Flatten in the value head", build: valueFlattenScene },
+  { name: "One neuron", build: valueNeuronScene },
+  { name: "Linear and ReLU", build: valueLinearScene },
+  { name: "Linear and tanh", build: valueOutputScene },
+  { name: "tanh", build: valueTanhScene },
+  { name: "Loss, draw, win", build: valueResultScene },
+  { name: "Value head in 3D", build: valueHead3dScene },
+  { name: "Whole model in 3D", build: model3dScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };

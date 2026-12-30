@@ -1,8 +1,8 @@
-// Draws the layers of the residual tower and of the policy head on the 3D stage: the weights of a convolution as filters
+// Draws the layers of the residual tower and of the two heads on the 3D stage: the weights of a convolution as filters
 // of cubes, a wall of balls for the neurons, and fine wires for the skip connections. The graphics card finds the place, the size and the colour
 // of each part from its number, so a timeline only moves the few values in `state`.
 //
-// All layers face to the left (-x) and are SIZE wide and high.
+// All layers face to the left (-x) and are SIZE wide and high. Their group can be moved and made larger, x and `pulse` are measured in the group.
 import * as THREE from "three";
 import { createRandom } from "./boxes.js";
 import { COLOR, NEURON, strengthOf } from "./numbers3d.js";
@@ -34,6 +34,13 @@ export const PLANES = {
   shader: `vec2 tileOf(int k) {
     return (k < 64 ? vec2(float(k / 8) - 3.5, float(k % 8) - 3.5) : vec2(${number(UNDER_ROW)}, float(k) - 68.0)) * ${number(TILE)};
   }`,
+};
+
+/** The 8 maps of the value head, 2 in each of the 4 rows as in scene 60. */
+export const VALUE_MAPS = {
+  count: 8, span: 7,
+  tileAt: (k) => ({ y: (1.5 - Math.floor(k / 2)) * TILE, z: (k % 2 - 0.5) * TILE }),
+  shader: `vec2 tileOf(int k) { return vec2(1.5 - float(k / 2), float(k % 2) - 0.5) * ${number(TILE)}; }`,
 };
 
 /** The place of a neuron of map k. wide: how much wider than normal the map is. */
@@ -68,17 +75,17 @@ const FRAGMENT = `
   #include <common>
   #include <fog_pars_fragment>
 `;
-const createMaterial = (values, vertexShader, fragmentShader, options) => new THREE.ShaderMaterial({
+export const createMaterial = (values, vertexShader, fragmentShader, options) => new THREE.ShaderMaterial({
   uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }])) },
   vertexShader: COMMON + vertexShader, fragmentShader: FRAGMENT + fragmentShader, fog: true, ...options,
 });
 /** The values of a material, as an object that a timeline can move. */
-function createValues({ uniforms }, names) {
+export function createValues({ uniforms }, names) {
   const state = {};
   for (const name of names) Object.defineProperty(state, name, { get: () => uniforms[name].value, set: (value) => { uniforms[name].value = value; } });
   return state;
 }
-const NOWHERE = -1000;  // for `pulse`
+export const NOWHERE = -1000;  // for `pulse`
 const signed = (value, full) => Math.sign(value) * strengthOf(value, full);
 
 /** Three sides of a cube are enough: the shader turns them to the camera. */
@@ -94,11 +101,11 @@ for (let axis = 0; axis < 3; axis++) {
 
 /**
  * The weights of a layer of unpackLayer() as filters of 64 x 3 x 3 cubes, or 64 x 1 x 1 with kernel = 1, each one in front
- * of its map. x: where the weights of the first input are. thick: how much thicker than normal the cubes are. hero: the filter that works alone at first, heroWidth times wider. Returns
+ * of its map. x: where the weights of the first input are. thick: how much thicker than normal the cubes are. inputs: how many maps go in, depth: from one of them to the next. hero: the filter that works alone at first, heroWidth times wider. Returns
  * { mesh, state }. state: hero and all, from 0 to 1 the cubes appear. wide: from 1 to 0 the hero gets as small as the
  * others. pulse: the x that lights up.
  */
-export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1, kernel = 3, thick = 1, layout = MAPS }) {
+export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1, kernel = 3, thick = 1, layout = MAPS, inputs = 64, depth = CUBE.depth }) {
   const cells = kernel * kernel, middle = (kernel - 1) / 2;
   const geometry = new THREE.InstancedBufferGeometry();
   for (const name of ["position", "normal"]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(cube[name], 3));
@@ -114,8 +121,8 @@ export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1, 
     float random(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 
     void main() {
-      int k = gl_InstanceID / ${64 * cells}, channel = gl_InstanceID % ${64 * cells} / ${cells}, i = gl_InstanceID % ${cells};
-      float value = sign(weight) * pow(min(abs(weight) * scale, 1.0), 0.7), along = float(channel) / 63.0;
+      int k = gl_InstanceID / ${inputs * cells}, channel = gl_InstanceID % ${inputs * cells} / ${cells}, i = gl_InstanceID % ${cells};
+      float value = sign(weight) * pow(min(abs(weight) * scale, 1.0), 0.7), along = float(channel) / ${number(inputs - 1)};
       bool isHero = k == ${hero};
       float width = isHero ? mix(1.0, ${number(heroWidth)}, wide) : 1.0;
       // The hero grows from the first to the last input, the others come at different times
@@ -123,16 +130,16 @@ export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1, 
       if (isHero) shown = max(shown, part(hero, 0.75 * along, 0.25));
 
       vec2 small = vec2(${number(middle)} - float(i / ${kernel}), float(i % ${kernel}) - ${number(middle)});
-      vec3 center = vec3(startX + float(channel) * ${number(CUBE.depth)}, tileOf(k) + small * ${number(CUBE.step)} * width);
+      vec3 center = vec3(startX + float(channel) * ${number(depth)}, tileOf(k) + small * ${number(CUBE.step)} * width);
 
       float glow = pulseAt(center.x, 1.6);
       float size = mix(${number(CUBE.min)}, ${number(CUBE.max)}, abs(value)) * (1.0 + 0.3 * glow) * shown;
       float side = size * ${number(thick)} * mix(1.0, 2.2, (width - 1.0) / 2.2);
-      vec3 cubeSize = vec3(min(size, ${number(CUBE.depth * 0.8)}), side, side);
-      vec3 turned = sign(cameraPosition - center);
+      vec3 cubeSize = vec3(min(size, ${number(depth * 0.8)}), side, side);
+      vec3 turned = sign(cameraPosition - (modelMatrix * vec4(center, 1.0)).xyz);
       vNormal = normal * turned;
       vColor = colorOf(value) * (1.0 + 0.6 * glow);
-      vec4 mvPosition = viewMatrix * vec4(center + position * turned * cubeSize, 1.0);
+      vec4 mvPosition = modelViewMatrix * vec4(center + position * turned * cubeSize, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
     }
@@ -160,9 +167,9 @@ const BALLS = `
   vec2 neuronAt(int n) { return tileOf(n / 64) + grid(n % 64) * ${number(CELL)}; }
   float radius(float value) { return mix(${number(NEURON.min)}, ${number(NEURON.max)}, abs(value)); }
   void draw(vec3 center, float radius, vec3 color) {
-    vec4 mvPosition = viewMatrix * vec4(center, 1.0);
+    vec4 mvPosition = modelViewMatrix * vec4(center, 1.0);
     gl_Position = projectionMatrix * mvPosition;
-    float size = 2.0 * radius * projectionMatrix[1][1] * viewHeight * 0.5 / -mvPosition.z;
+    float size = 2.0 * radius * length(modelMatrix[0].xyz) * projectionMatrix[1][1] * viewHeight * 0.5 / -mvPosition.z;
     gl_PointSize = max(size, 1.6);
     vAlpha = min(size / 1.6, 1.0);  // smaller than a pixel
     vColor = color;
@@ -307,7 +314,7 @@ export function createWires(color, { x, length }) {
       vT = position.x;
       vec3 place = wayOf(vT, start);
       vGlow = pulseAt(place.x, 4.0);
-      vec4 mvPosition = viewMatrix * vec4(place, 1.0);
+      vec4 mvPosition = modelViewMatrix * vec4(place, 1.0);
       gl_Position = projectionMatrix * mvPosition;
       #include <fog_vertex>
     }

@@ -5,8 +5,8 @@
 // These are self.policy_head and self.value_head of ChessNet in ml/model.py.
 //
 // Uses:  networkStructure, tower3d
-// Adds:  twoHeads  { questions }, questions: { policy, value }, the texts after the titles. They are in the groups of
-//        networkStructure.heads
+// Adds:  twoHeads  { questions, places }, questions: { policy, value }, the texts after the titles. They are in the groups of
+//        networkStructure.heads. places: { y, titles: { policy, value } }, y of both groups and x of their titles at the end
 // The 3D stage is off after this scene.
 import * as THREE from "three";
 import { COLORS } from "../lib/config.js";
@@ -57,7 +57,7 @@ export function twoHeadsScene(world) {
   }
 
   // 5. The question of each head. The title makes room, so that the whole line is in the middle
-  const questions = {};
+  const questions = {}, places = { y: -SCALE * middle.y, titles: {} };
   Object.entries(QUESTIONS).forEach(([name, question], i) => {
     const { group: head, title, x } = heads[name], at = ASK + i * ASK_STEP;
     const text = createText(question, { size: title.scale.y, color: COLORS.text });
@@ -65,11 +65,12 @@ export function twoHeadsScene(world) {
     placeText(text, left + textWidth(title), title.position.y);
     head.add(text);
     questions[name] = text;
-    tl.to(title.position, { x: left + textWidth(title) / 2, duration: ASK_TIME }, at);
+    places.titles[name] = left + textWidth(title) / 2;
+    tl.to(title.position, { x: places.titles[name], duration: ASK_TIME }, at);
     fade(tl, text, 1, 0.4, at + ASK_TIME - 0.1);
   });
 
-  world.twoHeads = { questions };
+  world.twoHeads = { questions, places };
   hold(tl, 4);
   return tl;
 }

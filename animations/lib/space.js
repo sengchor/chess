@@ -15,7 +15,7 @@ export const space = new THREE.Scene();
 space.visible = false;  // a scene that uses it switches it on
 space.fog = new THREE.Fog(COLORS.background);
 
-const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 400);
+const camera = new THREE.PerspectiveCamera(FOV, 1, 0.5, 900);  // the whole model of scene 68 is very long
 // zoom is the logarithm of the distance, so that long camera moves look even
 const view = { azimuth: 0, elevation: 0, zoom: Math.log(STAGE_DISTANCE), x: 0, y: 0, z: 0 };
 

@@ -36,7 +36,7 @@ const { lerp, clamp, smoothstep } = THREE.MathUtils;
 /** The place of a plane in the grid of scene 54: like a board, and the 9 others below it. */
 const planeAt = (k) => ({ x: GRID.x + (k % 8 - 3.5) * GRID.step, y: GRID.y - (k < 64 ? 7 - Math.floor(k / 8) : Math.floor(k / 8)) * GRID.step });
 /** The place of a square in a plane. square: from a1, as in the network. */
-const squareIn = ({ x, y }, size, square) => ({ x: x + (square % 8 - 3.5) * size / 8, y: y + (Math.floor(square / 8) - 3.5) * size / 8 });
+export const squareIn = ({ x, y }, size, square) => ({ x: x + (square % 8 - 3.5) * size / 8, y: y + (Math.floor(square / 8) - 3.5) * size / 8 });
 
 /** Number i of the list. values: the 73 planes, each one from the top left. */
 export const numberAt = (values, i) => values[Math.floor(i / 64)][(7 - Math.floor(i % 64 / 8)) * 8 + i % 8];

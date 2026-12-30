@@ -6,8 +6,8 @@
 // is made of fine wires over the block. First block 1 step by step, then all 6 blocks at work.
 //
 // Uses:  convolution19, blockSight
-// Adds:  tower3d  { group, flat, output }, flat: the texts in front of the 3D stage, output: the 64 maps after block 6,
-//        64 numbers each
+// Adds:  tower3d  { group, flat, inputs, results, output }, flat: the texts in front of the 3D stage, inputs: the 19 planes, results: of
+//        runTower(), output: the 64 maps after block 6. All with 64 numbers each
 // The 3D stage is on after this scene, only with the tower.
 import * as THREE from "three";
 import { createCaptions, format, signColor } from "../lib/numbers3d.js";
@@ -20,12 +20,12 @@ import {
   createFilters, createFlight, createWall, createWires, FILTER_LENGTH, neuronAt, SIZE, weightAt,
 } from "../lib/tower3d.js";
 
-const SKIP = 0xaeb6c8;  // the silk of the skip connections, bright silver
+export const SKIP = 0xaeb6c8;  // the silk of the skip connections, bright silver
 const COUNT = 64;
 
 /** The x of the layers in a block. The sum is the wall x of the next block. */
 const LAYER = { x: 0, filters1: 3.7, middle: 12.4, filters2: 16.1, correction: 23.2, sum: 30 };
-const BLOCK = LAYER.sum;
+export const BLOCK = LAYER.sum;
 
 const HERO = 35;         // the filter that is explained. Its map has positive and negative numbers
 const HERO_SQUARE = 34;  // where one neuron is explained
@@ -51,18 +51,11 @@ const VIEWS = {
 };
 const LABEL = { block: 4, layer: 1.35, above: SIZE * 0.93, below: -SIZE / 2 - 2 };
 
-export function residualTower3dScene(world) {
-  const inputs = world.convolution19.planes.map(({ squares }) => {
-    const plane = new Array(64).fill(0);
-    for (const sq of squares) plane[(7 - Math.floor(sq / 8)) * 8 + (sq % 8)] = 1;
-    return plane;
-  });
-  const results = runTower(runStem(inputs).relu);
-
-  const group = new THREE.Group();
-  group.visible = false;  // other scenes use the 3D stage too
-  space.add(group);
-  const others = space.children.filter((child) => child !== group && !child.isLight);
+/**
+ * The layers of the tower in `group`, still hidden. results: as runTower() returns them. Returns { wallX, blocks, flights, patches, passes }.
+ * blocks: for each block its layers. flights: for each block x and F(x) on their way. passes: for each block its two convolutions, as for convolve().
+ */
+export function createTower(group, results) {
   const add = (item) => {
     item.mesh.visible = false;  // until it is used
     group.add(item.mesh);
@@ -86,18 +79,42 @@ export function residualTower3dScene(world) {
       wires: add(createWires(SKIP, { x: start, length: BLOCK })),
     };
   });
-  const [block1] = blocks, later = blocks.slice(1);
   /** For each block: x flies over it, and F(x) straight ahead. */
   const flights = results.map(({ x, correction }, b) => [
     add(createFlight({ maps: x, full: FULL.x }, { x: b * BLOCK, length: BLOCK, over: true })),
     add(createFlight({ maps: correction, full: FULL.x }, { x: b * BLOCK + LAYER.correction, length: LAYER.sum - LAYER.correction, time: 0.4 })),
   ]);
 
-  // 2. The 3 x 3 patches, and a frame around the neuron that they give
-  const heroPlace = { x: LAYER.middle, ...neuronAt(HERO, Math.floor(HERO_SQUARE / 8), HERO_SQUARE % 8, WIDE.map) };
-  const patches = createPatches(group, { square: HERO_SQUARE }), target = createTarget(group, heroPlace, WIDE.map);
+  // 2. All filters of the two convolutions of each block, and the 3 x 3 patches that they see
+  const patches = createPatches(group, { square: HERO_SQUARE });
+  const passes = results.map(({ convolution1, convolution2 }, b) => {
+    const { filters1, middle, filters2, correction } = blocks[b], place = (x) => b * BLOCK + x;
+    return [
+      { walls: [b === 0 ? wallX : blocks[b - 1].sum, filters1, middle], start: place(LAYER.x), end: place(LAYER.middle), filters: place(LAYER.filters1), outputs: convolution1 },
+      { walls: [middle, filters2, correction], start: place(LAYER.middle), end: place(LAYER.correction), filters: place(LAYER.filters2), outputs: convolution2 },
+    ].map((pass) => ({ ...pass, patches, ways: createWays(group, { ...pass, full: FULL.convolution }) }));
+  });
+  return { wallX, blocks, flights, patches, passes };
+}
 
-  // 3. One filter: a line from each of the 576 inputs to its weight, and on to the neuron
+export function residualTower3dScene(world) {
+  const inputs = world.convolution19.planes.map(({ squares }) => {
+    const plane = new Array(64).fill(0);
+    for (const sq of squares) plane[(7 - Math.floor(sq / 8)) * 8 + (sq % 8)] = 1;
+    return plane;
+  });
+  const results = runTower(runStem(inputs).relu);
+
+  const group = new THREE.Group();
+  group.visible = false;  // other scenes use the 3D stage too
+  space.add(group);
+  const others = space.children.filter((child) => child !== group && !child.isLight);
+  // 1. The tower, and a frame around the neuron that one filter gives
+  const { wallX, blocks, flights, patches, passes } = createTower(group, results), [block1] = blocks, later = blocks.slice(1);
+  const heroPlace = { x: LAYER.middle, ...neuronAt(HERO, Math.floor(HERO_SQUARE / 8), HERO_SQUARE % 8, WIDE.map) };
+  const target = createTarget(group, heroPlace, WIDE.map);
+
+  // 2. One filter: a line from each of the 576 inputs to its weight, and on to the neuron
   const hero = createLinks(group, towerLayers[0][0].weights[HERO].map((weight, j) => {
     const p = Math.floor(j / 9), i = j % 9;
     const row = Math.floor(HERO_SQUARE / 8) + Math.floor(i / 3) - 1, col = HERO_SQUARE % 8 + i % 3 - 1;
@@ -108,20 +125,12 @@ export function residualTower3dScene(world) {
     };
   }), heroPlace);
 
-  // 4. All filters of the two convolutions of each block
-  const passes = results.map(({ convolution1, convolution2 }, b) => {
-    const { filters1, middle, filters2, correction } = blocks[b], place = (x) => b * BLOCK + x;
-    return [
-      { walls: [b === 0 ? wallX : blocks[b - 1].sum, filters1, middle], start: place(LAYER.x), end: place(LAYER.middle), filters: place(LAYER.filters1), outputs: convolution1 },
-      { walls: [middle, filters2, correction], start: place(LAYER.middle), end: place(LAYER.correction), filters: place(LAYER.filters2), outputs: convolution2 },
-    ].map((pass) => ({ ...pass, patches, ways: createWays(group, { ...pass, full: FULL.convolution }) }));
-  });
-  // For the last picture, where all blocks work at the same time. The patches of block 1 are only at one wall at a time
+  // 3. For the last picture, where all blocks work at the same time. The patches of block 1 are only at one wall at a time
   const allPasses = passes.flat(), allPatches = allPasses.map(({ start }) => createPatches(group, { square: 0, start }));
   const lastOnes = [...allPatches.map(({ mesh }) => mesh), ...passes.slice(1).flat().flatMap(({ ways: { lines, lights } }) => [lines, lights])];
   for (const mesh of lastOnes) mesh.visible = false;
 
-  // 5. The names of the layers and blocks
+  // 4. The names of the layers and blocks
   const layerLabels = [["x", LAYER.x], ["Conv 3\u00d73", LAYER.filters1 + FILTER_LENGTH * 0.37], ["ReLU", LAYER.middle], ["Conv 3\u00d73", LAYER.filters2 + FILTER_LENGTH * 0.37], ["F(x)", LAYER.correction], ["x + F(x)", LAYER.sum]]
     .map(([value, x]) => createLabel(group, value, LABEL.layer, x, LABEL.below, SIZE / 2));
   const blockLabels = blocks.map((_, b) => createLabel(group, `Block ${b + 1}`, LABEL.block, (b + 0.5) * BLOCK, LABEL.above));
@@ -284,6 +293,6 @@ export function residualTower3dScene(world) {
     go(flying, { flow: 1 }, start, duration - 0.1);
   }
 
-  world.tower3d = { group, flat, output: results.at(-1).output };
+  world.tower3d = { group, flat, inputs, results, output: results.at(-1).output };
   return tl;
 }
