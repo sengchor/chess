@@ -22,8 +22,8 @@ const COUNT = 64;
 export const ROWS = { y: [1.7, -0.4, -3.3], dots: -1.85 };
 /** x: the centre of each column, from left to right. */
 export const INPUT_X = -4.3, OUTPUT_X = 4.9;
-const KERNEL = { x: -1.2, size: 1.1 }, RESULT = { x: 0.1, size: 0.42 };
-const SUM = { x: 1.75, y: -0.85, radius: 0.33, arm: 0.13, thick: 0.045, totalX: 2.85, totalSize: 0.5, note: 0.3 };
+export const KERNEL = { x: -1.2, size: 1.1 }, RESULT = { x: 0.1, size: 0.42 };
+export const SUM = { x: 1.75, y: -0.85, radius: 0.33, arm: 0.13, thick: 0.045, totalX: 2.85, totalSize: 0.5, note: 0.3 };
 /** The title of the scene is the step of the residual block. */
 export const STEP = { name: "Conv 3×3", y: 4.18, size: 0.45 };
 export const TITLE = { y: 3.5, size: 0.45, noteY: 3.03, noteSize: 0.36 };  // of a column
@@ -109,6 +109,26 @@ export function passAt(done) {
   // It moves in the first part of the time for a square, and then the result comes. A new row starts at once
   const col = i % 8 - (i % 8 === 0 ? 0 : 1 - THREE.MathUtils.smoothstep(moved, 0, 1)), count = i + (moved === 1 ? 1 : 0);
   return { row: Math.floor(i / 8), col, count, last: Math.max(count - 1, 0) };
+}
+
+/** The arrows from the results in the rows ys to a plus sign, and the note next to it. It takes 1.3 s. */
+export function popSum(tl, group, ys, at) {
+  for (const y of ys) {
+    const from = { x: RESULT.x + 0.5, y }, length = Math.hypot(SUM.x - from.x, SUM.y - y), end = 1 - (SUM.radius + 0.08) / length;
+    growArrow(tl, group, from, { x: from.x + (SUM.x - from.x) * end, y: y + (SUM.y - y) * end }, at, { duration: 0.5 });
+  }
+  at += 0.5;
+  const add = (mesh, x, y, z = 0) => {
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  popIn(tl, add(createFlat(new THREE.CircleGeometry(SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y, -0.01), at, 0.2);
+  popIn(tl, add(createFlat(new THREE.RingGeometry(SUM.radius - 0.027, SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y), at);
+  for (const size of [[2 * SUM.arm, SUM.thick], [SUM.thick, 2 * SUM.arm]]) {
+    popIn(tl, add(createFlat(new THREE.PlaneGeometry(...size), COLORS.text), SUM.x, SUM.y), at);
+  }
+  fade(tl, add(createText(`sum of all ${COUNT}`, { size: SUM.note, color: COLORS.text }), SUM.totalX, SUM.y - 0.45), 0.6, 0.3, at + 0.2);
 }
 
 /** The example filter of a seed: a kernel of 9 weights for each of the 64 channels. */
@@ -221,18 +241,8 @@ export function createConvolution(group, { column, inputs, shownKernels, seeds, 
     at += 0.9;
 
     // 3. Each kernel gives one number, and the sum of all 64 numbers is one square
-    for (const { y } of column) {
-      const from = { x: RESULT.x + 0.5, y }, length = Math.hypot(SUM.x - from.x, SUM.y - y), end = 1 - (SUM.radius + 0.08) / length;
-      growArrow(tl, group, from, { x: from.x + (SUM.x - from.x) * end, y: y + (SUM.y - y) * end }, at, { duration: 0.5 });
-    }
-    at += 0.5;
-    popIn(tl, add(createFlat(new THREE.CircleGeometry(SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y, -0.01), at, 0.2);
-    popIn(tl, add(createFlat(new THREE.RingGeometry(SUM.radius - 0.027, SUM.radius, 64), GROUP_COLORS.green), SUM.x, SUM.y), at);
-    for (const size of [[2 * SUM.arm, SUM.thick], [SUM.thick, 2 * SUM.arm]]) {
-      popIn(tl, add(createFlat(new THREE.PlaneGeometry(...size), COLORS.text), SUM.x, SUM.y), at);
-    }
-    fade(tl, text(`sum of all ${COUNT}`, SUM.note, SUM.totalX, SUM.y - 0.45), 0.6, 0.3, at + 0.2);
-    at += 0.8;
+    popSum(tl, group, column.map(({ y }) => y), at);
+    at += 1.3;
 
     // 4. The filter goes over all squares, and then the other filters. Each one gives one channel
     for (const mark of [...patches, target]) showMark(tl, mark, true, at);

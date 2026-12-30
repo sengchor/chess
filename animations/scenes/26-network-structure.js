@@ -6,11 +6,13 @@
 // each of the 4168 moves. The other 504 are underpromotions from squares that are not on the 7th rank.
 //
 // Uses:  batches, training
-// Adds:  networkStructure  { group }
+// Adds:  networkStructure  { group, parts, heads }, parts: all that can be seen at the end [{ mesh, opacity }]
+//        heads: { policy, value }, each one { group, title, steps, x, y }: its own group in `group`, and the centre of its frame.
+//        steps: from left to right { box, texts, shape }, box: the block, or the tint and the border of a name
 // The 3D stage is off after this scene.
 import * as THREE from "three";
 import { COLORS, GROUP_COLORS } from "../lib/config.js";
-import { BORDER, GROW, growArrow, LINE, NEXT, PART, popBox } from "../lib/diagram.js";
+import { BORDER, GROW, growArrow, LINE, NEXT, PART, popBox, TINT } from "../lib/diagram.js";
 import { canvasTexture, createFlat, createGlyph, createText, FONT, outlineGeometry, unitPlane } from "../lib/shapes.js";
 import { space } from "../lib/space.js";
 import { createTimeline, fade, hold, popIn } from "../lib/timeline.js";
@@ -72,9 +74,10 @@ export function networkStructureScene(world) {
 
   const group = new THREE.Group();
   world.scene.add(group);
+  let parent = group;  // of all new meshes. Each head has its own group
   const add = (mesh, x, y, z = 0) => {
     mesh.position.set(x, y, z);
-    group.add(mesh);
+    parent.add(mesh);
     return mesh;
   };
   const text = (value, size, x, y, { color = COLORS.text, weight = 600 } = {}) => add(createText(value, { size, color, weight }), x, y);
@@ -83,14 +86,20 @@ export function networkStructureScene(world) {
   let at = 0;
 
   /** An arrow that grows from one point to another, or only its line. */
-  const connect = (from, to, start, hasHead = true) => growArrow(tl, group, from, to, start, hasHead ? {} : { head: null });
-  const frame = ({ x, y, width, height }, title, start) => {
+  const connect = (from, to, start, hasHead = true) => growArrow(tl, parent, from, to, start, hasHead ? {} : { head: null });
+  /** Returns the title. */
+  const frame = ({ x, y, width, height }, name, start) => {
+    const title = text(name, TITLE, x, y + height / 2 - PANEL.title, { color: "#ffffff" });
     fade(tl, add(createFlat(outlineGeometry(width, height, BORDER), WHITE), x, y), 1, 0.3, start);
-    fade(tl, text(title, TITLE, x, y + height / 2 - PANEL.title, { color: "#ffffff" }), 1, 0.3, start);
+    fade(tl, title, 1, 0.3, start);
+    return title;
   };
   /** What a layer does, in one or two lines that end above `bottom`. */
-  const operation = (lines, x, bottom, start) => lines.forEach((line, i) =>
-    fade(tl, text(line, SMALL, x, bottom + 0.22 + (lines.length - 1 - i) * 0.27, { weight: 400 }), 1, 0.25, start));
+  const operation = (lines, x, bottom, start) => lines.map((line, i) => {
+    const mesh = text(line, SMALL, x, bottom + 0.22 + (lines.length - 1 - i) * 0.27, { weight: 400 });
+    fade(tl, mesh, 1, 0.25, start);
+    return mesh;
+  });
   const shapeText = (value, x, y, start) => {
     const mesh = text(value, SHAPE, x, y, { color: COLORS.mutedText });
     fade(tl, mesh, 1, 0.25, start);
@@ -100,6 +109,7 @@ export function networkStructureScene(world) {
     const mesh = add(createFlat(unitPlane, color), x, y);
     mesh.scale.set(width, height, 1);
     popIn(tl, mesh, start);
+    return mesh;
   };
 
   // 1. The training leaves
@@ -179,15 +189,18 @@ export function networkStructureScene(world) {
   }
   at += 2 * GROW;
 
+  const tints = new Set();  // the colours of the transparent boxes
   /**
    * The steps of a head from left to right. A step is a block with an operation above and a shape below,
    * or a transparent box with a name of one or two lines, and a shape below.
    */
-  const showHead = ({ panel, y }, title, steps) => {
-    frame(panel, title, at);
+  const showHead = ({ panel, y }, name, steps) => {
+    parent = new THREE.Group();
+    group.add(parent);
+    const title = frame(panel, name, at);
     at += 0.3;
     let end = null;  // of the last step
-    steps.forEach(({ name, layer, shape, ...size }, i) => {
+    const shown = steps.map(({ name, layer, shape, ...size }, i) => {
       const x = panel.x + panel.columns[i];
       const names = (name ?? []).map((line, n) =>
         text(line, name.length > 1 ? TWO_LINES.size : STEP, x, y + ((name.length - 1) / 2 - n) * TWO_LINES.step));
@@ -197,27 +210,31 @@ export function networkStructureScene(world) {
         connect({ x: end + LINE.gap, y }, { x: x - half - LINE.gap, y }, at);
         at += GROW;
       }
+      const step = { texts: names };
       if (layer) {
-        block(x, y, width, height, panel.color, at);
-        operation(layer, x, y + height / 2, at);
+        step.box = [block(x, y, width, height, panel.color, at)];
+        step.texts = operation(layer, x, y + height / 2, at);
       } else {
-        popBox(tl, group, { x, y, width, height }, panel.color, at);
+        step.box = popBox(tl, parent, { x, y, width, height }, panel.color, at);
+        tints.add(step.box[0]);
       }
       for (const mesh of names) popIn(tl, mesh, at);
-      shapeText(shape, x, y - height / 2 - 0.28, at + 0.15);
+      step.shape = shapeText(shape, x, y - height / 2 - 0.28, at + 0.15);
       end = x + half;
       at += NEXT;
+      return step;
     });
     at += PART;
+    return { group: parent, title, steps: shown, x: panel.x, y: panel.y };
   };
-  showHead(heads[0], "Policy Head", [
+  const policy = showHead(heads[0], "Policy Head", [
     { layer: ["3×3 conv,", "BN, ReLU"], shape: "64×8×8", width: 0.64, height: 0.95 },
     { layer: ["1×1 conv"], shape: "73×8×8", width: 0.74, height: 1.1 },
     { name: ["Flatten"], shape: "4672" },
     { name: ["Reorder"], shape: "4168" },
     { name: ["Policy", "Logits"], shape: "4168" },
   ]);
-  showHead(heads[1], "Value Head", [
+  const value = showHead(heads[1], "Value Head", [
     { layer: ["1×1 conv,", "BN, ReLU"], shape: "8×8×8", width: 0.74, height: 0.95 },
     { name: ["Flatten"], shape: "512" },
     { layer: ["Linear, ReLU"], shape: "128", width: 0.4, height: 1.1 },
@@ -225,7 +242,9 @@ export function networkStructureScene(world) {
     { name: ["Value"], shape: "[−1, 1]" },
   ]);
 
-  world.networkStructure = { group };
+  const parts = [];
+  group.traverse((mesh) => { if (mesh.material && mesh !== curtain) parts.push({ mesh, opacity: tints.has(mesh) ? TINT : 1 }); });
+  world.networkStructure = { group, parts, heads: { policy, value } };
   hold(tl, 6);
   return tl;
 }

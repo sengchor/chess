@@ -15,6 +15,13 @@ import torch
 OUTPUT = Path(__file__).resolve().parent.parent / "animations" / "weights" / "stem.json"
 
 
+def pack_weights(weights: torch.Tensor) -> dict:
+  """The weights of a convolution as numbers of two bytes. A weight is number * step."""
+  step = weights.abs().max().item() / 32767
+  small = (weights / step).round().to(torch.int16)
+  return {"shape": list(weights.shape), "step": step, "weights": base64.b64encode(small.numpy().tobytes()).decode("ascii")}
+
+
 def pack_layer(state: dict, name: str) -> dict:
   """A 3x3 convolution and the batch norm after it, as numbers for a JSON file. name: of the two in the network."""
   # On the screen the 8th rank is at the top, in the network it is the last row
@@ -23,12 +30,8 @@ def pack_layer(state: dict, name: str) -> dict:
   factor = norm["weight"] / (norm["running_var"] + 1e-5).sqrt()
   shift = norm["bias"] - norm["running_mean"] * factor
 
-  step = weights.abs().max().item() / 32767
-  small = (weights / step).round().to(torch.int16)
   return {
-    "shape": list(weights.shape),
-    "step": step,
-    "weights": base64.b64encode(small.numpy().tobytes()).decode("ascii"),
+    **pack_weights(weights),
     "factor": [round(value, 6) for value in factor.tolist()],
     "shift": [round(value, 6) for value in shift.tolist()],
   }

@@ -1,17 +1,25 @@
 // The layers of the trained network, a 3x3 convolution with its batch norm. The files in weights/ are written by
-// ml/export_stem.py and ml/export_tower.py.
+// ml/export_stem.py, ml/export_tower.py and ml/export_policy.py.
+
+/**
+ * The weights of a convolution from its file. Returns { numbers, weights }: weights[k] is filter k, numbers has the
+ * same weights one after the other, as whole numbers: a weight is number * step.
+ */
+export function unpackWeights({ shape: [filters, ...shape], step, weights }) {
+  const numbers = new Int16Array(Uint8Array.from(atob(weights), (letter) => letter.charCodeAt(0)).buffer), size = shape.reduce((a, b) => a * b);
+  return {
+    numbers,
+    weights: Array.from({ length: filters }, (_, k) => Array.from(numbers.subarray(k * size, (k + 1) * size), (value) => value * step)),
+  };
+}
 
 /**
  * Read a layer from its file. Returns { numbers, step, weights, factor, shift }:
- * weights[k][p * 9 + i] is filter k, input p, i from the top left of its 3 x 3 weights. numbers has the same
- * weights one after the other, as whole numbers: a weight is number * step.
+ * weights[k][p * 9 + i] is filter k, input p, i from the top left of its 3 x 3 weights. numbers: see unpackWeights().
  */
-export function unpackLayer({ shape: [filters, inputs], step, weights, factor, shift }) {
-  const numbers = new Int16Array(Uint8Array.from(atob(weights), (letter) => letter.charCodeAt(0)).buffer), size = inputs * 9;
-  return {
-    numbers, step, factor, shift,
-    weights: Array.from({ length: filters }, (_, k) => Array.from(numbers.subarray(k * size, (k + 1) * size), (value) => value * step)),
-  };
+export function unpackLayer(file) {
+  const { step, factor, shift } = file;
+  return { ...unpackWeights(file), step, factor, shift };
 }
 
 export const loadWeights = async (name) => (await fetch(new URL(`../weights/${name}.json`, import.meta.url))).json();

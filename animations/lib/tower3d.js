@@ -1,5 +1,5 @@
-// Draws the layers of the residual tower on the 3D stage: the weights of a convolution as 64 filters of cubes, a
-// wall of balls for the neurons, and fine wires for the skip connections. The graphics card finds the place, the size and the colour
+// Draws the layers of the residual tower and of the policy head on the 3D stage: the weights of a convolution as filters
+// of cubes, a wall of balls for the neurons, and fine wires for the skip connections. The graphics card finds the place, the size and the colour
 // of each part from its number, so a timeline only moves the few values in `state`.
 //
 // All layers face to the left (-x) and are SIZE wide and high.
@@ -19,18 +19,34 @@ const MOVED = [28, 52];
 export const placeOf = (k) => (k === MOVED[0] ? MOVED[1] : k === MOVED[1] ? MOVED[0] : k);
 /** The middle of filter or map k. */
 export const tileAt = (k) => ({ y: (3.5 - Math.floor(placeOf(k) / 8)) * TILE, z: (placeOf(k) % 8 - 3.5) * TILE });
+
+const number = (value) => (Number.isInteger(value) ? `${value}.0` : `${value}`);
+/**
+ * How the maps of a layer are arranged: count, tileAt(k) for the middle of map k, the same for the shader, and span, how
+ * far a wave from the left top goes.
+ */
+export const MAPS = { count: 64, tileAt, span: 10.5, shader: `vec2 tileOf(int k) { return grid(placeOf(k)) * ${number(TILE)}; }` };
+/** The 73 planes of the policy head: 64 like a board, a1 at the left bottom, and below them 9 for the underpromotions. */
+const UNDER_ROW = -4.75;
+export const PLANES = {
+  count: 73, span: 11.7,
+  tileAt: (k) => (k < 64 ? { y: (Math.floor(k / 8) - 3.5) * TILE, z: (k % 8 - 3.5) * TILE } : { y: UNDER_ROW * TILE, z: (k - 68) * TILE }),
+  shader: `vec2 tileOf(int k) {
+    return (k < 64 ? vec2(float(k / 8) - 3.5, float(k % 8) - 3.5) : vec2(${number(UNDER_ROW)}, float(k) - 68.0)) * ${number(TILE)};
+  }`,
+};
+
 /** The place of a neuron of map k. wide: how much wider than normal the map is. */
-export const neuronAt = (k, row, col, wide = 1) => {
-  const { y, z } = tileAt(k);
+export const neuronAt = (k, row, col, wide = 1, layout = MAPS) => {
+  const { y, z } = layout.tileAt(k);
   return { y: y + (3.5 - row) * CELL * wide, z: z + (col - 3.5) * CELL * wide };
 };
-/** The cube of a weight: filter k, input p, and i from the top left of the 3 x 3 weights. x: from the first input. */
-export const weightAt = (k, p, i, wide = 1) => {
-  const { y, z } = tileAt(k);
+/** The cube of a weight: filter k, input p, and i from the top left of the 3 x 3 weights, 4 for a 1 x 1 filter. x: from the first input. */
+export const weightAt = (k, p, i, wide = 1, layout = MAPS) => {
+  const { y, z } = layout.tileAt(k);
   return { x: p * CUBE.depth, y: y + (1 - Math.floor(i / 3)) * CUBE.step * wide, z: z + (i % 3 - 1) * CUBE.step * wide };
 };
 
-const number = (value) => (Number.isInteger(value) ? `${value}.0` : `${value}`);
 const vector = ({ r, g, b }) => `vec3(${r}, ${g}, ${b})`;
 
 const COMMON = `
@@ -77,12 +93,13 @@ for (let axis = 0; axis < 3; axis++) {
 }
 
 /**
- * The weights of a layer of unpackLayer() as 64 filters of 64 x 3 x 3 cubes, each one in front of its map. x: where the
- * weights of the first input are. hero: the filter that works alone at first, heroWidth times wider. Returns
+ * The weights of a layer of unpackLayer() as filters of 64 x 3 x 3 cubes, or 64 x 1 x 1 with kernel = 1, each one in front
+ * of its map. x: where the weights of the first input are. thick: how much thicker than normal the cubes are. hero: the filter that works alone at first, heroWidth times wider. Returns
  * { mesh, state }. state: hero and all, from 0 to 1 the cubes appear. wide: from 1 to 0 the hero gets as small as the
  * others. pulse: the x that lights up.
  */
-export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1 }) {
+export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1, kernel = 3, thick = 1, layout = MAPS }) {
+  const cells = kernel * kernel, middle = (kernel - 1) / 2;
   const geometry = new THREE.InstancedBufferGeometry();
   for (const name of ["position", "normal"]) geometry.setAttribute(name, new THREE.Float32BufferAttribute(cube[name], 3));
   geometry.setAttribute("weight", new THREE.InstancedBufferAttribute(numbers, 1, true));  // from -1 to 1
@@ -93,10 +110,11 @@ export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1 }
     attribute float weight;
     uniform float scale, hero, all, wide;
     varying vec3 vColor, vNormal;
+    ${layout.shader}
     float random(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 
     void main() {
-      int k = gl_InstanceID / 576, channel = gl_InstanceID % 576 / 9, i = gl_InstanceID % 9;
+      int k = gl_InstanceID / ${64 * cells}, channel = gl_InstanceID % ${64 * cells} / ${cells}, i = gl_InstanceID % ${cells};
       float value = sign(weight) * pow(min(abs(weight) * scale, 1.0), 0.7), along = float(channel) / 63.0;
       bool isHero = k == ${hero};
       float width = isHero ? mix(1.0, ${number(heroWidth)}, wide) : 1.0;
@@ -104,12 +122,12 @@ export function createFilters({ numbers, step }, { x, hero = -1, heroWidth = 1 }
       float shown = part(all, 0.35 * random(float(k)) + 0.35 * along, 0.3);
       if (isHero) shown = max(shown, part(hero, 0.75 * along, 0.25));
 
-      vec2 small = vec2(1.0 - float(i / 3), float(i % 3) - 1.0);
-      vec3 center = vec3(startX + float(channel) * ${number(CUBE.depth)}, grid(placeOf(k)) * ${number(TILE)} + small * ${number(CUBE.step)} * width);
+      vec2 small = vec2(${number(middle)} - float(i / ${kernel}), float(i % ${kernel}) - ${number(middle)});
+      vec3 center = vec3(startX + float(channel) * ${number(CUBE.depth)}, tileOf(k) + small * ${number(CUBE.step)} * width);
 
       float glow = pulseAt(center.x, 1.6);
       float size = mix(${number(CUBE.min)}, ${number(CUBE.max)}, abs(value)) * (1.0 + 0.3 * glow) * shown;
-      float side = size * mix(1.0, 2.2, (width - 1.0) / 2.2);
+      float side = size * ${number(thick)} * mix(1.0, 2.2, (width - 1.0) / 2.2);
       vec3 cubeSize = vec3(min(size, ${number(CUBE.depth * 0.8)}), side, side);
       vec3 turned = sign(cameraPosition - center);
       vNormal = normal * turned;
@@ -139,7 +157,7 @@ const BALLS = `
   uniform float viewHeight;
   varying vec3 vColor;
   varying float vAlpha;
-  vec2 neuronAt(int n) { return grid(placeOf(n / 64)) * ${number(TILE)} + grid(n % 64) * ${number(CELL)}; }
+  vec2 neuronAt(int n) { return tileOf(n / 64) + grid(n % 64) * ${number(CELL)}; }
   float radius(float value) { return mix(${number(NEURON.min)}, ${number(NEURON.max)}, abs(value)); }
   void draw(vec3 center, float radius, vec3 color) {
     vec4 mvPosition = viewMatrix * vec4(center, 1.0);
@@ -152,17 +170,20 @@ const BALLS = `
     #include <fog_vertex>
   }
 `;
-/** Points that are painted like balls, 64 for each of the 64 maps. stages: up to 4 numbers for each one, as in createWall(). */
-function createBalls(stages, values, vertex) {
-  const numbers = new Float32Array(4096 * 4);
+/**
+ * Points that are painted like balls, 64 for each map. stages: up to 4 numbers for each one, as in createWall(). values: the
+ * uniforms, vertex: the shader that calls draw() for each ball.
+ */
+export function createBalls(stages, values, vertex, layout = MAPS) {
+  const count = layout.count * 64, numbers = new Float32Array(count * 4);
   for (let s = 0; s < 4; s++) {
     const { maps, full } = stages[Math.min(s, stages.length - 1)];
     maps.forEach((map, k) => map.forEach((value, i) => { numbers[(k * 64 + i) * 4 + s] = signed(value, full); }));
   }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(4096 * 3), 3));  // the shader finds the place
+  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));  // the shader finds the place
   geometry.setAttribute("stages", new THREE.BufferAttribute(numbers, 4));
-  const material = createMaterial({ viewHeight: 1, ...values }, BALLS + vertex, `
+  const material = createMaterial({ viewHeight: 1, ...values }, layout.shader + BALLS + vertex, `
     varying vec3 vColor;
     varying float vAlpha;
     void main() {
@@ -188,14 +209,14 @@ const TRAVEL = 0.6;
 const DELAY = `float delayOf(float y) { return ${number(0.95 - TRAVEL)} * (0.5 - y / ${number(SIZE)}); }`;
 
 /**
- * A wall of 64 maps with 64 neurons. stages: up to 4 steps of the same neurons, as [{ maps, full }], full: the number
+ * A wall of maps with 64 neurons. stages: up to 4 steps of the same neurons, as [{ maps, full }], full: the number
  * with the largest ball. Returns { mesh, state }. state: appear, from 0 to 1 the wall comes, still without numbers.
  * done: from 0 to 64, the squares that have the number of the first step. step1, step2, step3: from 0 to 1, a wave that
  * changes the numbers to the next step. heroAppear, first: from 0 to 1, map `hero` and its neuron `square` come before
  * the others. wide: from 1 to 0 the map gets as small as the others, at first it is heroWidth times wider.
  * arrive: as `flow` in createFlight(), the numbers of the first step come from there. pulse: the x that lights up.
  */
-export function createWall(stages, { x, hero = -1, heroWidth = 1, square = 0 }) {
+export function createWall(stages, { x, hero = -1, heroWidth = 1, square = 0, layout = MAPS }) {
   const names = { appear: 0, heroAppear: 0, done: 0, first: 0, wide: 1, step1: 0, step2: 0, step3: 0, arrive: 0, pulse: NOWHERE };
   return createBalls(stages, { startX: x, ...names }, `
     uniform float appear, heroAppear, done, first, wide, step1, step2, step3, arrive;
@@ -205,12 +226,13 @@ export function createWall(stages, { x, hero = -1, heroWidth = 1, square = 0 }) 
       color = mix(color, colorOf(value), t);
     }
     void main() {
-      int k = gl_VertexID / 64, i = gl_VertexID % 64, place = placeOf(k);
-      float wait = 0.7 * (float(place % 8) + float(place / 8) / 2.0) / 10.5;  // a wave from the left top
+      int k = gl_VertexID / 64, i = gl_VertexID % 64;
+      vec2 tile = tileOf(k), place = vec2(3.5, 3.5) + vec2(-tile.x, tile.y) / ${number(TILE)};  // row and column
+      float wait = 0.7 * (place.y + place.x / 2.0) / ${number(layout.span)};  // a wave from the left top
       bool isHero = k == ${hero};
       float width = isHero ? mix(1.0, ${number(heroWidth)}, wide) : 1.0, there = part(appear, wait, 0.3);
       if (isHero) there = max(there, heroAppear);
-      vec2 yz = grid(place) * ${number(TILE)} + grid(i) * ${number(CELL)} * width;
+      vec2 yz = tile + grid(i) * ${number(CELL)} * width;
       float filled = max(part(done, float(i), 1.0), part(arrive, delayOf(yz.x) + ${number(TRAVEL)}, 0.05));
       if (isHero && i == ${square}) filled = max(filled, first);
 
@@ -223,7 +245,7 @@ export function createWall(stages, { x, hero = -1, heroWidth = 1, square = 0 }) 
       float glow = pulseAt(startX, 3.0);
       draw(vec3(startX, yz), size * there * width * (1.0 + 0.35 * glow), color * (1.0 + 0.5 * glow));
     }
-  `);
+  `, layout);
 }
 
 /** The way of a skip connection: up, over the block and down again. */
@@ -237,19 +259,20 @@ const WAY = `
 
 /**
  * The numbers of a wall at x fly to the wall `length` further. over: on the way of the skip connection, or straight ahead.
- * Both arrive at the same time. Returns { mesh, state }. state: flow, from 0 to 1.
+ * Both arrive at the same time. Returns { mesh, state }. state: flow, from 0 to 1. scale, light: how large and how bright
+ * the numbers are, 1 as on the walls.
  */
 export function createFlight(stage, { x, length, over, time = 1 }) {
-  return createBalls([stage], { startX: x, reach: length, flow: 0, pulse: NOWHERE }, `
-    uniform float reach, flow;
+  return createBalls([stage], { startX: x, reach: length, flow: 0, scale: 1, light: 1, pulse: NOWHERE }, `
+    uniform float reach, flow, scale, light;
     ${DELAY}
     ${WAY}
     void main() {
       vec2 yz = neuronAt(gl_VertexID);
       float t = 1.0 - (delayOf(yz.x) + ${number(TRAVEL)} - flow) / ${number(TRAVEL * time)};
       // A number that is almost 0 changes nothing, so it does not travel
-      float size = t > 0.0 && t < 1.0 && abs(stages.x) > 0.12 ? radius(stages.x) : 0.0;
-      draw(${over ? "wayOf(t * t * (3.0 - 2.0 * t), yz)" : "vec3(startX + reach * smoothstep(0.0, 1.0, t), yz)"}, size, colorOf(stages.x));
+      float size = t > 0.0 && t < 1.0 && abs(stages.x) > 0.12 ? radius(stages.x) * scale : 0.0;
+      draw(${over ? "wayOf(t * t * (3.0 - 2.0 * t), yz)" : "vec3(startX + reach * smoothstep(0.0, 1.0, t), yz)"}, size, colorOf(stages.x) * light);
     }
   `);
 }

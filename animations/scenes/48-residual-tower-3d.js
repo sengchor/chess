@@ -3,25 +3,23 @@
 //
 // From left to right (x) the layers of block 1: the wall x, the 64 filters of the first
 // convolution, the wall after it, the filters of the second one, the wall F(x) and the wall x + F(x). The skip connection
-// is made of fine wires over the block. First block 1 step by step, then all 6 blocks.
+// is made of fine wires over the block. First block 1 step by step, then all 6 blocks at work.
 //
 // Uses:  convolution19, blockSight
-// Adds:  tower3d  { group, flat }, flat: the texts in front of the 3D stage
+// Adds:  tower3d  { group, flat, output }, flat: the texts in front of the 3D stage, output: the 64 maps after block 6,
+//        64 numbers each
 // The 3D stage is on after this scene, only with the tower.
 import * as THREE from "three";
-import { createRandom } from "../lib/boxes.js";
-import { COLORS, GROUP_COLORS } from "../lib/config.js";
-import { COLOR, createCaptions, createGlow, createState, format, signColor, squareAt, strengthOf } from "../lib/numbers3d.js";
-import { createText } from "../lib/shapes.js";
+import { createCaptions, format, signColor } from "../lib/numbers3d.js";
+import { convolve, createLabel, createLinks, createPatches, createTarget, createWays, sendPulse } from "../lib/passes3d.js";
 import { aim, space } from "../lib/space.js";
 import { runStem } from "../lib/stem.js";
-import { createTimeline, fade, hold } from "../lib/timeline.js";
+import { createTimeline, fade } from "../lib/timeline.js";
 import { runTower, towerLayers } from "../lib/tower.js";
 import {
-  CELL, createFilters, createFlight, createWall, createWires, FILTER_LENGTH, neuronAt, SIZE, tileAt, weightAt,
+  createFilters, createFlight, createWall, createWires, FILTER_LENGTH, neuronAt, SIZE, weightAt,
 } from "../lib/tower3d.js";
 
-const MARK = new THREE.Color(GROUP_COLORS.orange);  // the 3 x 3 patches and the neuron that they give
 const SKIP = 0xaeb6c8;  // the silk of the skip connections, bright silver
 const COUNT = 64;
 
@@ -52,9 +50,6 @@ const VIEWS = {
   end: { azimuth: -26, elevation: 15, distance: 176, x: 2.75 * BLOCK, y: 4, z: 0 },
 };
 const LABEL = { block: 4, layer: 1.35, above: SIZE * 0.93, below: -SIZE / 2 - 2 };
-
-const { lerp, clamp } = THREE.MathUtils;
-const between = (a, b, t) => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
 
 export function residualTower3dScene(world) {
   const inputs = world.convolution19.planes.map(({ squares }) => {
@@ -92,34 +87,18 @@ export function residualTower3dScene(world) {
     };
   });
   const [block1] = blocks, later = blocks.slice(1);
-  const flights = [
-    add(createFlight({ maps: results[0].x, full: FULL.x }, { x: 0, length: BLOCK, over: true })),
-    add(createFlight({ maps: results[0].correction, full: FULL.x }, { x: LAYER.correction, length: LAYER.sum - LAYER.correction, time: 0.4 })),
-  ];
+  /** For each block: x flies over it, and F(x) straight ahead. */
+  const flights = results.map(({ x, correction }, b) => [
+    add(createFlight({ maps: x, full: FULL.x }, { x: b * BLOCK, length: BLOCK, over: true })),
+    add(createFlight({ maps: correction, full: FULL.x }, { x: b * BLOCK + LAYER.correction, length: LAYER.sum - LAYER.correction, time: 0.4 })),
+  ]);
 
-  // 2. The 3 x 3 patches: at the same place on all 64 maps, and a frame around the neuron that they give
-  const { createLines } = createGlow(group, { soft: true }), { createLights } = createGlow(group);
-  const patches = createLines(COUNT * 4), target = createLines(4);
-  const drawFrame = (lines, i, x, { y, z }, size) => {
-    const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([a, b]) => ({ x, y: y + a * size / 2, z: z + b * size / 2 }));
-    corners.forEach((corner, n) => {
-      lines.set((i * 4 + n) * 2, corner, MARK, 1);
-      lines.set((i * 4 + n) * 2 + 1, corners[(n + 1) % 4], MARK, 1);
-    });
-  };
-  /** start: the x of the wall with the patches. */
-  const patch = createState({ square: HERO_SQUARE, start: 0 }, ({ square, start }) => {
-    const { row, col } = squareAt(square);
-    for (let k = 0; k < COUNT; k++) drawFrame(patches, k, start - 0.1, neuronAt(k, row, col), 3 * CELL);
-    patches.update();
-  });
+  // 2. The 3 x 3 patches, and a frame around the neuron that they give
   const heroPlace = { x: LAYER.middle, ...neuronAt(HERO, Math.floor(HERO_SQUARE / 8), HERO_SQUARE % 8, WIDE.map) };
-  drawFrame(target, 0, LAYER.middle - 0.4, heroPlace, WIDE.map * CELL);
+  const patches = createPatches(group, { square: HERO_SQUARE }), target = createTarget(group, heroPlace, WIDE.map);
 
-  // 3. One filter: a line from each of the 576 inputs to its weight, and on to the neuron. A line from an
-  // input of 0 is almost dark
-  const LINKS = COUNT * 9, heroLines = createLines(LINKS * 2), heroLights = createLights(LINKS, 0.9);
-  const links = towerLayers[0][0].weights[HERO].map((weight, j) => {
+  // 3. One filter: a line from each of the 576 inputs to its weight, and on to the neuron
+  const hero = createLinks(group, towerLayers[0][0].weights[HERO].map((weight, j) => {
     const p = Math.floor(j / 9), i = j % 9;
     const row = Math.floor(HERO_SQUARE / 8) + Math.floor(i / 3) - 1, col = HERO_SQUARE % 8 + i % 3 - 1;
     const through = weightAt(HERO, p, i, WIDE.filter);
@@ -127,67 +106,25 @@ export function residualTower3dScene(world) {
       p, tint: signColor(weight), strength: Math.min(Math.abs(results[0].x[p][row * 8 + col] * weight) / 0.15, 1) ** 0.7,
       from: { x: 0, ...neuronAt(p, row, col) }, through: { ...through, x: LAYER.filters1 + through.x },
     };
-  });
-  /** reach: 0 to 2, how far the lines go. flow: 0 to 1, the numbers go to the neuron. */
-  const hero = createState({ reach: 0, flow: 0 }, ({ reach, flow }) => {
-    links.forEach(({ p, tint, strength, from, through }, j) => {
-      const light = 0.05 + 0.6 * strength;
-      heroLines.set(j * 4, from, tint, light);
-      heroLines.set(j * 4 + 1, between(from, through, clamp(reach, 0, 1)), tint, light);
-      heroLines.set(j * 4 + 2, through, tint, light);
-      heroLines.set(j * 4 + 3, between(through, heroPlace, clamp(reach - 1, 0, 1)), tint, light);
-      const t = clamp((flow - 0.3 * p / COUNT) / 0.7, 0, 1) * 2, moving = t > 0 && t < 2;
-      heroLights.set(j, t < 1 ? between(from, through, t) : between(through, heroPlace, t - 1), t < 1 ? COLOR.positive : tint, moving ? 0.35 * strength : 0);
-    });
-    heroLines.update();
-    heroLights.update();
-  });
+  }), heroPlace);
 
-  // 4. All filters: each one gets numbers from all 64 maps. Only some of these lines are drawn
-  const WAYS = COUNT * 3, allLines = createLines(WAYS + COUNT), allLights = createLights(WAYS, 0.9);
-  const random = createRandom(8);
-  const ways = Array.from({ length: WAYS }, (_, n) => ({ map: Math.floor(random() * COUNT), filter: n % COUNT, delay: random() }));
-  const outputs = [results[0].convolution1, results[0].convolution2];
-  /** layer: 0 or 1, the convolution of block 1. flow: how often the lights went through it. */
-  const together = createState({ layer: 0, square: 0, flow: 0 }, ({ layer, square, flow }) => {
-    const { i, row, col } = squareAt(square), which = Math.round(layer), start = which * LAYER.middle;
-    const end = which === 0 ? LAYER.middle : LAYER.correction;
-    ways.forEach(({ map, filter, delay }, n) => {
-      const tile = tileAt(filter), value = outputs[which][filter][i], tint = signColor(value);
-      const points = [
-        { x: start, ...neuronAt(map, row, col) }, { x: start + LAYER.filters1 - 0.1, ...tile },
-        { x: start + LAYER.filters1 + FILTER_LENGTH + 0.1, ...tile }, { x: end, ...neuronAt(filter, row, col) },
-      ];
-      allLines.set(n * 2, points[0], COLOR.positive, 0.22);
-      allLines.set(n * 2 + 1, points[1], COLOR.positive, 0.22);
-      if (n < COUNT) {
-        const strength = 0.3 + 0.7 * strengthOf(value, FULL.convolution);
-        allLines.set((WAYS + n) * 2, points[2], tint, strength);
-        allLines.set((WAYS + n) * 2 + 1, points[3], tint, strength);
-      }
-      const t = ((flow + delay) % 1) * 3, s = Math.floor(t);
-      allLights.set(n, between(points[s], points[s + 1], t - s), s === 0 ? COLOR.positive : tint, 0.8);
-    });
-    allLines.update();
-    allLights.update();
+  // 4. All filters of the two convolutions of each block
+  const passes = results.map(({ convolution1, convolution2 }, b) => {
+    const { filters1, middle, filters2, correction } = blocks[b], place = (x) => b * BLOCK + x;
+    return [
+      { walls: [b === 0 ? wallX : blocks[b - 1].sum, filters1, middle], start: place(LAYER.x), end: place(LAYER.middle), filters: place(LAYER.filters1), outputs: convolution1 },
+      { walls: [middle, filters2, correction], start: place(LAYER.middle), end: place(LAYER.correction), filters: place(LAYER.filters2), outputs: convolution2 },
+    ].map((pass) => ({ ...pass, patches, ways: createWays(group, { ...pass, full: FULL.convolution }) }));
   });
+  // For the last picture, where all blocks work at the same time. The patches of block 1 are only at one wall at a time
+  const allPasses = passes.flat(), allPatches = allPasses.map(({ start }) => createPatches(group, { square: 0, start }));
+  const lastOnes = [...allPatches.map(({ mesh }) => mesh), ...passes.slice(1).flat().flatMap(({ ways: { lines, lights } }) => [lines, lights])];
+  for (const mesh of lastOnes) mesh.visible = false;
 
-  // 5. The names of the layers and blocks. They always look at the camera
-  const createLabel = (value, size, x, y, z = 0) => {
-    const label = createText(value, { size, color: COLORS.text, weight: 600 });
-    Object.assign(label.material, { fog: false, depthTest: false });
-    label.position.set(x, y, z);
-    label.renderOrder = 2000;
-    label.onBeforeRender = (renderer, scene, camera) => {
-      label.quaternion.copy(camera.quaternion);
-      label.updateMatrixWorld();
-    };
-    group.add(label);
-    return label;
-  };
+  // 5. The names of the layers and blocks
   const layerLabels = [["x", LAYER.x], ["Conv 3\u00d73", LAYER.filters1 + FILTER_LENGTH * 0.37], ["ReLU", LAYER.middle], ["Conv 3\u00d73", LAYER.filters2 + FILTER_LENGTH * 0.37], ["F(x)", LAYER.correction], ["x + F(x)", LAYER.sum]]
-    .map(([value, x]) => createLabel(value, LABEL.layer, x, LABEL.below, SIZE / 2));
-  const blockLabels = blocks.map((_, b) => createLabel(`Block ${b + 1}`, LABEL.block, (b + 0.5) * BLOCK, LABEL.above));
+    .map(([value, x]) => createLabel(group, value, LABEL.layer, x, LABEL.below, SIZE / 2));
+  const blockLabels = blocks.map((_, b) => createLabel(group, `Block ${b + 1}`, LABEL.block, (b + 0.5) * BLOCK, LABEL.above));
 
   const { flat, shade, showTitle: addTitle } = createCaptions(world.scene);
   const tl = createTimeline();
@@ -195,13 +132,6 @@ export function residualTower3dScene(world) {
   const move = (view, at, duration, ease = "sine.inOut") => aim(tl, { ...VIEWS[view], ease }, at, duration);
   const go = (items, values, at, duration, ease = "none") => tl.to([items].flat().map(({ state }) => state), { ...values, duration, ease }, at);
   const show = (items, at) => tl.set([items].flat().map(({ mesh }) => mesh), { visible: true }, at);
-  /** A light goes through the layers, from one x to another. */
-  const sendPulse = (items, from, to, at, duration) => {
-    const states = items.map(({ state }) => state);
-    tl.set(states, { pulse: from }, at);
-    tl.to(states, { pulse: to, duration, ease: "none" }, at);
-    tl.set(states, { pulse: -1000 }, at + duration);
-  };
   const CONV = "Conv 3\u00d73", ARROW = " \u2192 ";
 
   // 1. The flat boards leave. The wall is the result of the stem
@@ -225,21 +155,21 @@ export function residualTower3dScene(world) {
   showTitle("One filter", "64\u00d73\u00d73 = 576 weights", at + 0.8);
   fade(tl, patches.mesh, 0.9, 0.4, at + 2.6);
   fade(tl, target.mesh, 1, 0.4, at + 2.6);
-  fade(tl, heroLines.mesh, 0.7, 0.3, at + 3);
-  tl.to(hero, { reach: 1, duration: 1.4, ease: "power1.inOut" }, at + 3);
+  fade(tl, hero.lines, 0.7, 0.3, at + 3);
+  tl.to(hero.state, { reach: 1, duration: 1.4, ease: "power1.inOut" }, at + 3);
 
   // 3. Input x weight, and the sum is one neuron
   at += 4.8;
   move("neuron", at, 3.2);
-  tl.to(hero, { reach: 2, duration: 1, ease: "power1.inOut" }, at + 0.3);
-  fade(tl, heroLights.mesh, 1, 0.1, at + 1.1);
-  tl.to(hero, { flow: 1, duration: 2.6, ease: "none" }, at + 1.1);
+  tl.to(hero.state, { reach: 2, duration: 1, ease: "power1.inOut" }, at + 0.3);
+  fade(tl, hero.lights, 1, 0.1, at + 1.1);
+  tl.to(hero.state, { flow: 1, duration: 2.6, ease: "none" }, at + 1.1);
   showTitle("One neuron", `576 inputs \u00d7 576 weights, added up = ${format(results[0].convolution1[HERO][HERO_SQUARE])}`, at + 0.4);
   go(block1.middle, { first: 1 }, at + 3.4, 0.5);
 
   // 4. All 64 filters on all squares
   at += 5.4;
-  for (const { mesh } of [heroLines, heroLights, target, patches]) fade(tl, mesh, 0, 0.5, at);
+  for (const mesh of [hero.lines, hero.lights, target.mesh, patches.mesh]) fade(tl, mesh, 0, 0.5, at);
   move("all", at, 3);
   go([filters1, block1.middle], { wide: 0 }, at + 0.4, 1, "power1.inOut");
   go(filters1, { all: 1 }, at + 0.8, 2.4);
@@ -248,24 +178,9 @@ export function residualTower3dScene(world) {
   tl.set(filters1.state, { hero: 0 }, at + 3.3);
   tl.set(block1.middle.state, { heroAppear: 0 }, at + 3.3);
   showTitle(CONV, "64 filters, 64\u00d764\u00d73\u00d73 = 36,864 weights", at + 0.6);
-  const convolve = (layer, from, cubes, to, start, duration) => {
-    const x = layer * LAYER.middle;
-    tl.set(patch, { square: 0, start: x }, start);
-    tl.set(together, { layer, square: 0, flow: 0 }, start);
-    fade(tl, patches.mesh, 0.9, 0.4, start);
-    fade(tl, allLines.mesh, 0.8, 0.4, start);
-    fade(tl, allLights.mesh, 1, 0.4, start);
-    tl.to([patch, together], { square: 63.5, duration, ease: "none" }, start + 0.4);
-    tl.to(together, { flow: Math.round(duration / 2), duration: duration + 0.8, ease: "none" }, start);
-    go(to, { done: 64 }, start + 0.4, duration + 0.05);
-    const times = Math.round(duration / 2);
-    for (let n = 0; n < times; n++) sendPulse([from, cubes, to], x - 5, x + LAYER.middle + 5, start + 0.4 + n * duration / times, duration / times);
-    for (const { mesh } of [patches, allLines, allLights]) fade(tl, mesh, 0, 0.4, start + duration + 0.4);
-    return start + duration + 0.8;
-  };
   at += 3.4;
   move("allClose", at, 6.5);
-  at = convolve(0, wallX, filters1, block1.middle, at, 6);
+  at = convolve(tl, passes[0][0], at, 6);
 
   // 5. Batch norm and ReLU, on the wall alone
   move("middle", at, 2.4);
@@ -284,7 +199,7 @@ export function residualTower3dScene(world) {
   go(filters2, { all: 1 }, at + 0.6, 2.2);
   go(block1.correction, { appear: 1 }, at + 1, 1.6);
   showTitle(`${CONV}${ARROW}BN${ARROW}ReLU${ARROW}${CONV}`, "64 other filters, again 36,864 weights", at + 0.5);
-  at = convolve(1, block1.middle, filters2, block1.correction, at + 3, 4);
+  at = convolve(tl, passes[0][1], at + 3, 4);
   move("correction", at, 2.4);
   go(block1.middle, { appear: 0 }, at, 1.2);
   go(filters2, { all: 0 }, at, 1.2);
@@ -302,9 +217,9 @@ export function residualTower3dScene(world) {
   go(block1.sum, { appear: 1 }, at + 2, 1.4);
   go(block1.wires, { grow: 1 }, at + 2, 2, "power1.inOut");
   at += 4.2;
-  show(flights, at);
-  go(flights, { flow: 1 }, at, 5);
-  sendPulse([block1.wires], -8, BLOCK + 8, at + 0.3, 4.4);  // x is easier to see on bright wires
+  show(flights[0], at);
+  go(flights[0], { flow: 1 }, at, 5);
+  sendPulse(tl, [block1.wires], -8, BLOCK + 8, at + 0.3, 4.4);  // x is easier to see on bright wires
   go(block1.sum, { arrive: 1 }, at, 5);
   at += 5.4;
   move("sum", at, 2.4);
@@ -324,7 +239,7 @@ export function residualTower3dScene(world) {
   go(block1.wires, { opacity: 1 }, at + 0.4, 1.4);
   layerLabels.forEach((label) => fade(tl, label, 0.8, 0.5, at + 1.8));
   showTitle("Residual Block", "64\u00d78\u00d78 \u2192 64\u00d78\u00d78", at + 0.3);
-  sendPulse([wallX, ...partsOf(block1)], -8, BLOCK + 8, at + 2.6, 2.6);
+  sendPulse(tl, [wallX, ...partsOf(block1)], -8, BLOCK + 8, at + 2.6, 2.6);
   at += 5.6;
 
   // 9. The output of a block is the input of the next one: 6 blocks are the tower
@@ -344,11 +259,31 @@ export function residualTower3dScene(world) {
     fade(tl, blockLabels[i + 1], 0.9, 0.5, start + 0.6);
   });
   at += 6.6;
-  move("end", at, 13);
-  const everything = [wallX, ...blocks.flatMap(partsOf)];
-  for (let n = 0; n < 3; n++) sendPulse(everything, -8, 6 * BLOCK + 8, at + n * 4.4, 4.2);
 
-  world.tower3d = { group, flat };
-  hold(tl, 3);
+  // 10. The whole tower at work, as the stem at the end of scene 33
+  const RUN = 13, REST = 3, ways = allPasses.map((pass) => pass.ways);
+  move("end", at, RUN);
+  tl.set(lastOnes, { visible: true }, at);
+  tl.set(ways.map(({ state }) => state), { square: 0, flow: 0 }, at);
+  for (const { mesh } of allPatches) fade(tl, mesh, 0.6, 0.6, at);
+  go(blocks.map(({ wires }) => wires), { opacity: 0.45 }, at, 1.2);  // so that they do not hide the lines
+  for (const { lines, lights } of ways) {
+    fade(tl, lines, 0.8, 0.8, at);
+    fade(tl, lights, 1, 0.8, at);
+  }
+  go(ways, { flow: 5 }, at, RUN + REST);  // the lights do not stop while the last picture stays
+  go([...allPatches, ...ways], { square: 63 }, at + 0.4, RUN - 0.4);
+  // The light goes only through the layers. On the wires, the numbers of x are enough
+  const layers = [wallX, ...blocks.flatMap(({ wires, ...rest }) => partsOf(rest))], flying = flights.flat(), TIMES = 3;
+  show(flying, at);
+  tl.set(flights.map(([over]) => over.state), { scale: 1.7, light: 0.78 }, at);  // larger, to see them from far away, but soft on the silk
+  for (let n = 0; n < TIMES; n++) {
+    const start = at + n * RUN / TIMES, duration = RUN / TIMES;
+    sendPulse(tl, layers, -8, 6 * BLOCK + 8, start, duration - 0.1);
+    tl.set(flying.map(({ state }) => state), { flow: 0 }, start);
+    go(flying, { flow: 1 }, start, duration - 0.1);
+  }
+
+  world.tower3d = { group, flat, output: results.at(-1).output };
   return tl;
 }

@@ -68,6 +68,16 @@ import { blockSizesScene } from "./scenes/45-block-sizes.js";
 import { residualTowerScene } from "./scenes/46-residual-tower.js";
 import { blockSightScene } from "./scenes/47-block-sight.js";
 import { residualTower3dScene } from "./scenes/48-residual-tower-3d.js";
+import { twoHeadsScene } from "./scenes/49-two-heads.js";
+import { policyHeadScene } from "./scenes/50-policy-head.js";
+import { policyConvolutionScene } from "./scenes/51-policy-convolution.js";
+import { policyPlanesScene } from "./scenes/52-policy-planes.js";
+import { policyFilterScene } from "./scenes/53-policy-filter.js";
+import { policyOutputScene } from "./scenes/54-policy-output.js";
+import { policyFlattenScene } from "./scenes/55-policy-flatten.js";
+import { policyReorderScene } from "./scenes/56-policy-reorder.js";
+import { policyLogitsScene } from "./scenes/57-policy-logits.js";
+import { policyHead3dScene } from "./scenes/58-policy-head-3d.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -118,6 +128,16 @@ const SCENES = [
   { name: "Residual tower", build: residualTowerScene },
   { name: "What each block sees", build: blockSightScene },
   { name: "Residual tower in 3D", build: residualTower3dScene },
+  { name: "Two heads", build: twoHeadsScene },
+  { name: "Policy head", build: policyHeadScene },
+  { name: "Conv in the policy head", build: policyConvolutionScene },
+  { name: "Why 73 planes", build: policyPlanesScene },
+  { name: "1×1 filter", build: policyFilterScene },
+  { name: "1×1 conv", build: policyOutputScene },
+  { name: "Flatten", build: policyFlattenScene },
+  { name: "Reorder", build: policyReorderScene },
+  { name: "Policy logits", build: policyLogitsScene },
+  { name: "Policy head in 3D", build: policyHead3dScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };
