@@ -16,8 +16,8 @@ import { PLANES } from "./31-batch-norm.js";
 import { TITLE } from "./52-policy-planes.js";
 
 /** The graph. x, y: the place of (0, 0). stepX, stepY: the size of 1. end: the largest x. */
-const GRAPH = { x: 0, y: 0.35, stepX: 1.35, stepY: 2.1, end: 4, points: 240 };
-const AXIS = { over: 0.35, width: 0.022, tick: 0.12, numbers: [-3, -2, -1, 1, 2, 3], size: 0.3 };
+export const GRAPH = { x: 0, y: 0.35, stepX: 1.35, stepY: 2.1, end: 4, points: 240 };
+export const AXIS = { over: 0.35, width: 0.022, tick: 0.12, numbers: [-3, -2, -1, 1, 2, 3], size: 0.3 };
 const CURVE = 0.06;  // how thick it is
 const DASH = { length: 0.13, step: 0.24, width: 0.018 };  // the lines at 1 and -1
 const SIDE = { x: 6.05, size: 0.36 };  // the values, left of the graph
@@ -32,10 +32,10 @@ const STOPS = [
   { x: -2.5, time: 2.4, stay: 2, caption: "A low sum stops before −1" },
 ];
 
-const placeOf = (x, y) => ({ x: GRAPH.x + x * GRAPH.stepX, y: GRAPH.y + y * GRAPH.stepY });
+export const placeOf = (x, y) => ({ x: GRAPH.x + x * GRAPH.stepX, y: GRAPH.y + y * GRAPH.stepY });
 
 /** The curve as a band, blue below 0 and yellow above. Its draw range is how much of it can be seen, 6 for each part. */
-function createCurve() {
+export function createCurve() {
   const places = [], colors = [], faces = [], color = new THREE.Color(), { points, end, stepX, stepY } = GRAPH;
   for (let i = 0; i <= points; i++) {
     const x = (i / points * 2 - 1) * end, value = Math.tanh(x), { x: px, y: py } = placeOf(x, value);

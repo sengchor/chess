@@ -88,6 +88,24 @@ import { valueTanhScene } from "./scenes/65-value-tanh.js";
 import { valueResultScene } from "./scenes/66-value-result.js";
 import { valueHead3dScene } from "./scenes/67-value-head-3d.js";
 import { model3dScene } from "./scenes/68-model-3d.js";
+import { singleNeuronScene } from "./scenes/69-single-neuron.js";
+import { forwardScene } from "./scenes/70-forward.js";
+import { lossScene } from "./scenes/71-loss.js";
+import { tanhSlopeScene } from "./scenes/72-tanh-slope.js";
+import { chainRuleScene } from "./scenes/73-chain-rule.js";
+import { backwardScene } from "./scenes/74-backward.js";
+import { updateScene } from "./scenes/75-update.js";
+import { numberForwardScene } from "./scenes/76-number-forward.js";
+import { numberBackwardScene } from "./scenes/77-number-backward.js";
+import { numberTrainingScene } from "./scenes/78-number-training.js";
+import { smallNetworkScene } from "./scenes/79-small-network.js";
+import { networkForwardScene } from "./scenes/80-network-forward.js";
+import { networkBackwardScene } from "./scenes/81-network-backward.js";
+import { networkUpdateScene } from "./scenes/82-network-update.js";
+import { networkNumberForwardScene } from "./scenes/83-network-number-forward.js";
+import { networkNumberBackwardScene } from "./scenes/84-network-number-backward.js";
+import { networkTrainingScene } from "./scenes/85-network-training.js";
+import { gradientDescentScene } from "./scenes/86-gradient-descent.js";
 
 const SCENES = [
   { name: "Squares", build: squaresScene },
@@ -158,6 +176,24 @@ const SCENES = [
   { name: "Loss, draw, win", build: valueResultScene },
   { name: "Value head in 3D", build: valueHead3dScene },
   { name: "Whole model in 3D", build: model3dScene },
+  { name: "Single neuron", build: singleNeuronScene },
+  { name: "Forward", build: forwardScene },
+  { name: "Loss", build: lossScene },
+  { name: "Derivative of tanh", build: tanhSlopeScene },
+  { name: "Chain rule", build: chainRuleScene },
+  { name: "Backward", build: backwardScene },
+  { name: "Update", build: updateScene },
+  { name: "Forward with numbers", build: numberForwardScene },
+  { name: "Backward with numbers", build: numberBackwardScene },
+  { name: "Training the neuron", build: numberTrainingScene },
+  { name: "Small deep network", build: smallNetworkScene },
+  { name: "Forward in the network", build: networkForwardScene },
+  { name: "Backward in the network", build: networkBackwardScene },
+  { name: "Update in the network", build: networkUpdateScene },
+  { name: "Network forward with numbers", build: networkNumberForwardScene },
+  { name: "Network backward with numbers", build: networkNumberBackwardScene },
+  { name: "Training the network", build: networkTrainingScene },
+  { name: "Gradient descent", build: gradientDescentScene },
 ];
 
 const world = { scene, board: createBoard(START_PLACEMENT) };

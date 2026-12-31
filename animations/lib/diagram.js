@@ -26,13 +26,14 @@ export function growArrow(tl, parent, from, to, start, { color = COLORS.mutedTex
   arrow.add(line);
   tl.set(line.material, { opacity: 1 }, start);
   tl.to(line.scale, { x: length - headLength, duration }, start);
-  if (!head) return;
+  if (!head) return [line];
   const point = createFlat(new THREE.ShapeGeometry(new THREE.Shape(
     [[-head.length, head.width / 2], [-head.length, -head.width / 2], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)))), color);
   point.position.x = headLength;  // the point of the arrow
   arrow.add(point);
   tl.set(point.material, { opacity: 1 }, start);
   tl.to(point.position, { x: length, duration }, start);
+  return [line, point];
 }
 
 /** The colour in a transparent box. It is as large as 1 x 1, behind the name. */
